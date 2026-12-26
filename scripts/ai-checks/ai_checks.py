@@ -25,7 +25,8 @@ from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, tab
 from reviews import WHY_COLUMNS, judge_entries, judge_rounds, judge_why
 from rules import Rule, load_rules, triggered  # noqa: F401
 
-ROOT = Path(__file__).parent.parent.parent
+# The pull request's files, also when the check itself comes from the base branch.
+ROOT = Path(os.environ.get("AI_CHECKS_ROOT") or Path(__file__).parent.parent.parent)
 DESIGN = re.compile(r"\s*(?:## Summary\s+)?\**Design:\**\s*(?:\[[^\]]*\]\(|<)?(https://github\.com/[\w.-]+/[\w.-]+/pull/\d+|(?:[\w.-]+/[\w.-]+)?#\d+)", re.I)
 VERDICT_ICONS = {"OK": "✅", "SKIPPED": "➖", "MISSING": "⚠️", "ASK": "🙋", "REVIEW": "👀"}
 SKILL_COLUMNS = ["Skill", "Why it applies", "Result"]

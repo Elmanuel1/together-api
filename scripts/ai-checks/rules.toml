@@ -18,7 +18,7 @@ requirements = ["a migration", "a feature"]
 "a spec" = '^\.specs/|^specs/(?!.*\.md$)'
 "a migration" = '(^|/)db/migration/.*\.sql$'
 # Anything but a spec, a migration, CI, these checks, a document or a picture.
-"a feature" = '(?i)^(?!\.specs/|specs/|\.github/|scripts/ai-checks/|(.*/)?db/migration/.*\.sql$)(?!.*\.(md|csv|txt|pdf|png|jpe?g|svg|webp|gif|ico)$)'
+"a feature" = '(?i)^(?!\.specs/|specs/|\.github/|\.[^/]+$|scripts/ai-checks/|(.*/)?db/migration/.*\.sql$)(?!.*\.(md|csv|txt|pdf|png|jpe?g|svg|webp|gif|ico)$)'
 
 [checks]
 all = ["Script checks", "/code-review", "code-design", "sql-transactions", "Bugs", "Architecture", "Complexity", "Duplication", "Stage skills", "Security", "Removals"]

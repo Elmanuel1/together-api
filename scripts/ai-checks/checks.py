@@ -1,4 +1,5 @@
 """One kind of change per pull request, the requirements it meets, the documents of a plan, the commit the reviewer saw last, and their result for each check."""
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,7 +8,8 @@ import evidence
 from pr_body import EMPTY, ID, USER_OK, cases, outcome, requirement, section, table, tables
 from reviews import ROUND_COLUMNS
 
-ROOT = Path(__file__).parent.parent.parent
+# The pull request's files, also when the check itself comes from the base branch.
+ROOT = Path(os.environ.get("AI_CHECKS_ROOT") or Path(__file__).parent.parent.parent)
 REQUIREMENT = re.compile(rf"^[|*-]\W*{ID}\b.*\bshall\b", re.M)  # a row of a table, or an item of a list
 NOT_NEEDED = re.compile(r"\W*(not applicable|n/?a)\b", re.I)
 ONE_KIND = "One kind of change"
