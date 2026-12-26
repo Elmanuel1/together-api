@@ -75,7 +75,8 @@ info:
     (`api.client.unsupported`, then `api.request.invalid`, then field codes), `503`
     `api.unavailable`, `403`, a retry of your own acceptance (`201`), `429` invite attempts, `404`
     (a couple id that is not a UUID is answered here), `410`, an event replay (`200`), `429` event
-    rate, `422`, `409`. A token whose key id is unknown while the provider's key set can't be
+    rate, `422`, `409`, then, for `DELETE /v1/me` and an event delete, `503` `api.unavailable`
+    when the erasure can't be recorded (API-095). A token whose key id is unknown while the provider's key set can't be
     fetched gets `503` `api.auth.unavailable` in place of its `401`.
 servers:
   - url: https://together.example
@@ -842,7 +843,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Unavailable:
-      description: '`api.unavailable` (the database does not answer) or `api.auth.unavailable` (the provider''s key set can''t be fetched). Retry after `Retry-After` seconds.'
+      description: '`api.unavailable` (the database does not answer, or a delete can''t record its erasure) or `api.auth.unavailable` (the provider''s key set can''t be fetched). Retry after `Retry-After` seconds.'
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
