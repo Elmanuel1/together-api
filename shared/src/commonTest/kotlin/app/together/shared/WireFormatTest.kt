@@ -148,4 +148,14 @@ class WireFormatTest {
             ),
         )
     }
+
+    // The contract lets an error carry members beyond its code (RFC 9457), so errors are read leniently.
+    @Test
+    fun api083ProblemWithExtraMembersIsReadLeniently() {
+        val lenient = Json { ignoreUnknownKeys = true }
+        assertEquals(
+            Problem(code = "api.unavailable"),
+            lenient.decodeFromString<Problem>("""{"code":"api.unavailable","instance":"/v1/me","retryable":true}"""),
+        )
+    }
 }
