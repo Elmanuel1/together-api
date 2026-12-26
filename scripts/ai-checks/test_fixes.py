@@ -91,6 +91,15 @@ class Fixes(unittest.TestCase):
         self.assertIn(">Failed<", page.case_card("Requirements", case, failed, claims, {}, [])[1])
         self.assertIn(">Waiting for the reviewer<", page.case_card("Requirements", case, [], claims, {}, [])[1])
 
+    def test_a_heading_inside_a_code_block_starts_no_proof_block(self):
+        import evidence
+        body = ("## Requirements\n| ID | Result |\n|---|---|\n| QF-1 | PASS |\n| QF-2 | PASS |\n\n## Staging verification\n"
+                "### QF-1: the quote locks\n```bash\n### QF-2: seed data\ncurl -X POST /quotes\n```\n### QF-2: the second\nsecond proof\n")
+        found = evidence.blocks(body)
+        self.assertIn("curl -X POST /quotes", found["QF-1"])
+        self.assertNotIn("curl", found.get("QF-2", ""))
+        self.assertIn("second proof", found["QF-2"])
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 

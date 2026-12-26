@@ -39,7 +39,11 @@ TOKENS = re.compile(r"""
 def blocks(body):
     """The text under each "### <ID>, <ID>: <what it shows>" heading, by requirement ID."""
     found, names = {}, heading(body)
-    for text in re.split(r"^### ", section(body, "Staging verification"), flags=re.M)[1:]:
+    staging = section(body, "Staging verification")
+    # A "### " line inside a code block, such as a shell comment, starts no block: split where the code is hidden.
+    hidden = FENCE.sub(lambda block: re.sub(r"(?m)^#", " ", block[0]), staging)
+    lines = [line.start() for line in re.finditer(r"^### ", hidden, re.M)]
+    for text in (staging[start + 4:end] for start, end in zip(lines, [*lines[1:], len(staging)])):
         title = re.match(rf"{names}(?=:)", text)
         for name in title[0].split(", ") if title else []:
             found[name] = found.get(name, "") + "\n\n".join(part.strip() for part in text[title.end() + 1:].split("\n", 1)) + "\n\n"
