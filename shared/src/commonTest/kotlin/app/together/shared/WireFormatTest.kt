@@ -35,13 +35,13 @@ class WireFormatTest {
     }
 
     @Test
-    fun profileSave() = assertWire(
+    fun api083ProfileSave() = assertWire(
         ProfileSave(isAdult = true, displayName = "Sam", publicKey = key),
         """{"isAdult":true,"displayName":"Sam","publicKey":"$key"}""",
     )
 
     @Test
-    fun profileWithALinkedCoupleAndADeletedPartner() = assertWire(
+    fun api083ProfileWithALinkedCoupleAndADeletedPartner() = assertWire(
         Profile(
             displayName = "Sam",
             publicKey = key,
@@ -74,13 +74,13 @@ class WireFormatTest {
     )
 
     @Test
-    fun pushTokenRegistration() {
+    fun api083PushTokenRegistration() {
         assertWire(PushTokenRegistration("abc:DEF_123-x", Platform.ios), """{"token":"abc:DEF_123-x","platform":"ios"}""")
         assertWire(PushTokenRegistration("t", Platform.android), """{"token":"t","platform":"android"}""")
     }
 
     @Test
-    fun invites() {
+    fun api083Invites() {
         assertWire(InviteCreated("7K3M9Q", "2026-12-28T10:00:00Z"), """{"code":"7K3M9Q","expiresAt":"2026-12-28T10:00:00Z"}""")
         assertWire(InvitePreview("Alex", key), """{"displayName":"Alex","publicKey":"$key"}""")
         assertWire(
@@ -91,16 +91,16 @@ class WireFormatTest {
     }
 
     @Test
-    fun health() {
+    fun api083Health() {
         assertWire(Health(Health.Status.UP), """{"status":"UP"}""")
         assertWire(Health(Health.Status.DOWN), """{"status":"DOWN"}""")
     }
 
     @Test
-    fun unlink() = assertWire(CoupleUnlink(UnlinkStatus.unlinked), """{"status":"unlinked"}""")
+    fun api083Unlink() = assertWire(CoupleUnlink(UnlinkStatus.unlinked), """{"status":"unlinked"}""")
 
     @Test
-    fun events() {
+    fun api083Events() {
         val event = Event(
             eventId = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
             sequence = Long.MAX_VALUE,
@@ -122,7 +122,7 @@ class WireFormatTest {
     }
 
     @Test
-    fun everyFieldIsRequiredExceptProblemDetails() {
+    fun api083EveryFieldIsRequiredExceptProblemDetails() {
         val serializers: List<KSerializer<*>> = listOf(
             ProfileSave.serializer(), Profile.serializer(), Couple.serializer(), Partner.serializer(),
             PushTokenRegistration.serializer(), InviteCreated.serializer(), InvitePreview.serializer(),
@@ -139,7 +139,7 @@ class WireFormatTest {
     }
 
     @Test
-    fun problemNeedsOnlyItsCode() {
+    fun api083ProblemNeedsOnlyItsCode() {
         assertEquals(Problem(code = "api.invite.gone"), Json.decodeFromString<Problem>("""{"code":"api.invite.gone"}"""))
         assertEquals(
             Problem(code = "api.unavailable", type = "about:blank", title = "Service Unavailable", status = 503),
