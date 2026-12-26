@@ -67,8 +67,8 @@ tests = true
 skill = "security"
 why = "a new or changed endpoint"
 path = 'src/main/.*\.kt$'
-# A route call, not a comment, a string, a function of that name or a property getter.
-line = '^(?!\s*(//|\*)).*?(?<![\w."])(?<!fun )(get|post|put|patch|delete|head|options|route)(?!\s*\(\)\s*=)\s*[({<]'
+# A route call, outside comments and strings, that is not a function declared with a route's name or a property getter.
+line = '^(?!\s*(?://|/?\*))(?!.*\bfun\s+(?:<[^>]*>\s*)?(?:get|post|put|patch|delete|head|options|route)\b)(?:[^"/]|"(?:[^"\\]|\\.)*"|/(?!/|\*))*?(?<![\w.])(?:get|post|put|patch|delete|head|options|route)(?!\s*\(\)\s*=)\s*[({<]'
 
 [[rule]]
 skill = "security"

@@ -74,6 +74,11 @@ class Triggers(unittest.TestCase):
             (KT, "    val n: Int get() = 1"),
             (KT, "    // post (the invite) later"),
             (KT, '    log.info("route (main)")'),
+            (KT, "    /* get (x) */"),
+            (KT, "    val x = 1 // get (x)"),
+            (KT, '    log.info("the route (main)")'),
+            (KT, "    fun <T> get(key: String): T"),
+            (KT, "    private fun  get(id: Long) {"),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])
