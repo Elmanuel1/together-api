@@ -116,3 +116,11 @@ def split(line):
     cells = re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))
     # `review` as a whole cell reads as review; code inside a sentence keeps its marks.
     return [re.sub(r"^`([^`]*)`$", r"\1", cell.strip()).replace("\\|", "|") for cell in cells]
+
+
+
+def was_reviewed(body, findings):
+    """The change calls for review and the author did not skip it, so every review check needs its result."""
+    rows = {row[0].removeprefix("tosspaper:"): row[2] for row in table(section(body, "Skills")) if len(row) >= 3}
+    skipped = rows.get("review", "").lower().startswith("not used:")
+    return not skipped and any(finding.skill == "review" and finding.verdict != "REVIEW" for finding in findings)

@@ -35,6 +35,16 @@ jobs:
       - name: Test the check
         run: python3 -m unittest discover -s scripts/ai-checks
 
+      # The pull request is judged by the base branch's rules, so it cannot loosen the rules it is checked against.
+      # Only the pull request that adds the check, whose base has none yet, runs its own.
+      - name: Check out the base branch's check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: scripts/ai-checks
+          persist-credentials: false
+
       - name: Check the pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,7 +53,9 @@ jobs:
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
           gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" --jq ".body_html // empty" > "$RUNNER_TEMP/body.html"
-          python3 scripts/ai-checks/ai_checks.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
+          check=base/scripts/ai-checks
+          [ -f "$check/ai_checks.py" ] || check=scripts/ai-checks
+          python3 "$check/ai_checks.py" "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 
       # GitHub's Artifacts tab is a public preview: a failure here does not fail the check.
       - name: Publish the status page to the Artifacts tab

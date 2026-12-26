@@ -1,0 +1,58 @@
+"""The fixes made in this repository to the copy of tosspaper's check."""
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+import ai_checks
+
+KT = "src/main/kotlin/app/together/api/A.kt"
+
+
+class Fixes(unittest.TestCase):
+
+    def detail(self, skill, body, name=KT):
+        config, rules = ai_checks.load_rules()
+        _, findings = ai_checks.check(config, rules, "x", body, [{"filename": name, "status": "modified", "patch": "+x"}])
+        return next(finding.detail for finding in findings if finding.skill == skill)
+
+    def test_a_tests_table_where_nothing_passed_proves_nothing(self):
+        rows = f"## Skills\n{ai_checks.TEMPLATE}\n| test | w | Used: cases |\n\n## Tests\n| Test | What it proves | Result |\n|---|---|---|\n"
+        none = "says used, but ## Tests does not show a pass"
+        self.assertEqual(none, self.detail("test", rows + "| a | b | NOT TESTED: no phone |\n| c | d | NOT RUN |"))
+        self.assertNotEqual(none, self.detail("test", rows + "| a | b | NOT TESTED: no phone |\n| c | d | PASS |"))
+
+    def run_check(self, body):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ("event", "files", "html", "artifact")]
+            paths[0].write_text(json.dumps({"pull_request": {"title": "x", "body": body, "head": {"sha": "a1b2c3d4"}, "draft": False}}))
+            paths[1].write_text(json.dumps([{"filename": KT, "status": "modified", "patch": "+x"}]))
+            paths[2].write_text("")
+            with mock.patch.dict("os.environ", GITHUB_STEP_SUMMARY=str(Path(folder) / "summary")), redirect_stdout(io.StringIO()) as out:
+                ai_checks.main(*map(str, paths))
+                return out.getvalue()
+
+    def test_a_skipped_review_asks_for_no_review_checks(self):
+        out = self.run_check(f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Not used: a one-word fix |")
+        self.assertIn("review: skipping this needs the user", out)
+        self.assertNotIn("Bugs: no result", out)
+        self.assertIn("Bugs: no result", self.run_check(f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Used: |"))
+
+    def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
+        config, rules = ai_checks.load_rules()
+
+        def why(**counts):
+            file = {"filename": "specs/openapi.yaml", "status": "modified", "patch": None, **counts}
+            return [rule.why for reasons in ai_checks.triggered(config, rules, "x", [file]).values() for rule in reasons]
+        loses = "an API contract loses a path, a field or a required entry"
+        self.assertNotIn(loses, why(additions=900, deletions=0, changes=900))
+        self.assertIn(loses, why(additions=0, deletions=40, changes=40))
+        self.assertIn("a new API path", why(additions=900, deletions=0, changes=900))
+        self.assertIn(loses, why(changes=40))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,7 +21,7 @@ from pathlib import Path
 import evidence
 import page
 from checks import judge_checks, judge_latest, judge_requirements
-from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table
+from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table, was_reviewed
 from reviews import WHY_COLUMNS, judge_entries, judge_rounds, judge_why
 from rules import Rule, load_rules, triggered  # noqa: F401
 
@@ -68,7 +68,8 @@ def judge_used(proof, body, reasons):
         if gap:
             return "MISSING", gap
         passed = said["verdict"] in ("PASS", "APPROVE") if said else any(case.outcome == "passed" for case in found)
-        if rule.verdict and not passed:
+        # A table of cases where none passed, such as every row NOT TESTED, proves nothing.
+        if (rule.verdict or found) and not passed:
             return "MISSING", f"says used, but ## {rule.section} does not show a pass"
         if rule.rejects and re.search(rule.rejects, evidence.verdicts_only(text, heading(body))):
             return "MISSING", f"says used, but ## {rule.section} has a case that failed or was not verified"
@@ -158,7 +159,7 @@ def main(event_path, files_path, html_path, artifact_path):
     config, rules = load_rules()
     body = clean(pull_request["body"])
     needed, findings = check(config, rules, pull_request["title"], body, files)
-    reviewed = any(finding.skill == "review" and finding.verdict != "REVIEW" for finding in findings)
+    reviewed = was_reviewed(body, findings)
     proofs = {rule.evidence for rule in rules if rule.evidence and rule.skill in {finding.skill for finding in findings}}
     checks = [*judge_checks(config, files, body, reviewed), *judge_requirements(config, files, body, proofs), *(judge_latest(body, pull_request["head"]["sha"]) if reviewed else [])]
     text = report(needed, findings, checks, body)
