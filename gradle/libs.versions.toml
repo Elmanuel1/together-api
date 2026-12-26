@@ -1,0 +1,25 @@
+[versions]
+jdk = "21"
+kotlin = "2.5.0"
+ktor = "3.6.3"
+logback = "1.6.10"
+ecs-logging = "1.8.0"
+kotest = "6.3.0"
+# Pinned because the key-fetch decisions (C42, C51) were verified against these versions.
+jwks-rsa = "0.24.2"
+java-jwt = "4.6.2"
+
+[libraries]
+ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
+ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
+ktor-server-auth-jwt = { module = "io.ktor:ktor-server-auth-jwt", version.ref = "ktor" }
+ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages", version.ref = "ktor" }
+ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
+jwks-rsa = { module = "com.auth0:jwks-rsa", version.ref = "jwks-rsa" }
+java-jwt = { module = "com.auth0:java-jwt", version.ref = "java-jwt" }
+logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+ecs-logback-encoder = { module = "co.elastic.logging:logback-ecs-encoder", version.ref = "ecs-logging" }
+kotest-runner = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

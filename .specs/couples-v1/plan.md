@@ -2,9 +2,9 @@
 
 | # | PR | Requirements |
 |---|---|---|
-| 1 | API skeleton: Spring Boot service, resource-server JWT check with a local test issuer, health, CI, Testcontainers | ACC-006, ACC-007 |
-| 2 | OpenAPI spec: couples, invites, events, wrapped keys, push tokens, account (separate PR) | all API rows |
-| 3 | Flyway migration: profiles, couples, couple_members, invites, events, wrapped_keys, push_tokens, outbox (separate PR) | SEC-002, LNK-003 |
+| 1 | API skeleton: Kotlin and Ktor service, the JWT plugin configured against a local test issuer, health probes, CI | API-001, API-002, API-009, API-065; API-062 (readiness with the database, graceful shutdown, ECS logs) is tested in PR 3, once Postgres exists |
+| 2 | OpenAPI spec: couples, invites, events, wrapped keys, push tokens, account, and the Kotlin Multiplatform `shared` module generated from it for the server and the apps (separate PR) | all API rows |
+| 3 | Flyway migration (Testcontainers arrives here): profiles, couples, couple_members, invites, events, wrapped_keys, push_tokens, outbox (separate PR) | SEC-002, LNK-003 |
 | 4 | Profiles and public keys: `PUT /v1/me` (is_adult, public key), `GET /v1/me` | ACC-003, SEC-001 |
 | 5 | Invites and linking: `POST /v1/invites`, `PATCH /v1/invites/{code}` {status: accepted}, wrapped couple key per member | LNK-001–003 |
 | 6 | Events: `POST /v1/couples/{id}/events` (ciphertext), `GET` since a cursor; outbox push to APNs/FCM; `PUT /v1/me/push-tokens` | MOM-001–007, DIS-001–004 (stored as events), SEC-002, SEC-005 |
