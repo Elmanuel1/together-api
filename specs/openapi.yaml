@@ -47,13 +47,14 @@ info:
     standard alphabet, `=` padding required, padding bits zero, no whitespace. Each limit applies to
     the decoded bytes.
 
-    **Secrets stay out of URLs.** Invite codes and push tokens travel only in request bodies.
+    **Secrets stay out of URLs.** Invite codes and push tokens travel only in request bodies. An invite link carries its code and the inviter's key fingerprint only in its fragment (after `#`), which a browser never sends to a server.
 
     **Every `/v1` answer** carries `Cache-Control: no-store`.
 
     **Errors** are `application/problem+json` (RFC 9457) with a `code` member, except the `401`,
     which is the token library's own answer: `WWW-Authenticate: Bearer` and no body. A problem's
-    `type` is `about:blank` and `code` says what went wrong. A `/v1` path the API doesn't have gets
+    `type` is `urn:together:problem:<code>`, so each code is its own problem type, and `code`
+    repeats the code. A `/v1` path the API doesn't have gets
     `404` `api.request.notFound`, and a method a path doesn't take gets `405`
     `api.request.method`, both after the token check. Request headers over 32 KB or a request line
     over 4 KB get the web server's own `400` with no body. Every `429` and `503` carries
@@ -210,7 +211,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: about:blank
+                type: urn:together:problem:api.profile.displayName
                 title: Bad Request
                 status: 400
                 code: api.profile.displayName
@@ -259,17 +260,16 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/me/push-tokens/{installationId}:
-    parameters:
-      - $ref: '#/components/parameters/InstallationId'
     put:
       operationId: registerPushToken
       tags: [profile]
       summary: Register this install's push token
       description: |
-        Stores the token under this installation id for you, moving the installation id from anyone
-        who held it and deleting any other installation that holds the same token. You keep your 10
+        Stores the token under this installation id for you; another person's installation with the
+        same id is never touched. Any other installation that holds the same token is deleted. You keep your 10
         most recently registered installations (a per-environment setting); older ones are dropped.
       parameters:
+        - $ref: '#/components/parameters/InstallationId'
         - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
@@ -297,7 +297,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: about:blank
+                type: urn:together:problem:api.pushToken.invalid
                 title: Bad Request
                 status: 400
                 code: api.pushToken.invalid
@@ -319,6 +319,7 @@ paths:
       summary: Delete this install's push token
       description: The app calls this on sign-out. An installation id you don't hold, a UUID or not, also gets `204` and changes nothing.
       parameters:
+        - $ref: '#/components/parameters/InstallationIdToDelete'
         - $ref: '#/components/parameters/TogetherClient'
       responses:
         '204':
@@ -480,7 +481,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: about:blank
+                type: urn:together:problem:api.invite.keyChanged
                 title: Conflict
                 status: 409
                 code: api.invite.keyChanged
@@ -690,7 +691,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: about:blank
+                type: urn:together:problem:api.event.rateLimited
                 title: Too Many Requests
                 status: 429
                 code: api.event.rateLimited
@@ -763,6 +764,13 @@ components:
         type: string
         format: uuid
         pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    InstallationIdToDelete:
+      name: installationId
+      in: path
+      required: true
+      description: Any value. One the caller doesn't hold, including one that is not a UUID, answers `204` and changes nothing.
+      schema:
+        type: string
     TogetherClient:
       name: Together-Client
       in: header
@@ -798,7 +806,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: about:blank
+            type: urn:together:problem:api.client.unsupported
             title: Bad Request
             status: 400
             code: api.client.unsupported
@@ -839,7 +847,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: about:blank
+            type: urn:together:problem:api.unavailable
             title: Service Unavailable
             status: 503
             code: api.unavailable
@@ -856,7 +864,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: about:blank
+            type: urn:together:problem:api.invite.gone
             title: Gone
             status: 410
             code: api.invite.gone
@@ -927,7 +935,6 @@ components:
         couples:
           type: array
           description: At most one linked couple, and the unlinked ones not yet deleted.
-          maxItems: 1000
           items:
             $ref: '#/components/schemas/Couple'
     Couple:
@@ -1103,7 +1110,7 @@ components:
         type:
           type: string
           format: uri-reference
-          description: Always `about:blank`; `code` says what went wrong.
+          description: '`urn:together:problem:` followed by the code, such as `urn:together:problem:api.invite.gone`.'
         title:
           type: string
         status:

@@ -27,9 +27,9 @@
 | 12c | ionspin binding | "Experimental", not for production | https://github.com/ionspin/kotlin-multiplatform-libsodium | ✅ VERIFIED → C5 |
 | 13a | BIP-39 | 12 words = 128-bit entropy plus a 4-bit checksum | https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki | ✅ VERIFIED |
 | 8f | Apple privacy details | The App Store label covers data the app and its third-party code collect, including identifiers (User ID, Device ID), "Sensitive Info" and "Other User Content"; data used for no tracking or advertising may still need declaring | https://developer.apple.com/app-store/app-privacy-details/, read 2026-12-26 | ✅ VERIFIED → C91, STO-003 |
-| 15a | Messaging-app deletion pattern | The recipient keeps their copy | not read: whatsapp.com and signal.org are blocked here | 🟡 ACCEPTED-RISK; it only frames C2, which stands on D9 |
+| 15a | Messaging-app deletion pattern | The recipient keeps their copy | not read: whatsapp.com and signal.org are blocked here | 🟡 ACCEPTED-RISK; it only frames the Account deletion practice line, which C2 and C113 depart from |
 
-Accepted risks: 9 rows. The five [search] rows (9a to 9d, 10b) are re-read before store submission (plan task R1); 17b is read with the DPIA, before testers; 12b and 16u reopen on their own triggers; 15a needs no re-read because C2 stands on D9.
+Accepted risks: 9 rows. The five [search] rows (9a to 9d, 10b) are re-read before store submission (plan task R1); 17b is read with the DPIA, before testers; 12b and 16u reopen on their own triggers; 15a needs no re-read because C2 and C113 do not rely on it.
 
 ## Rows added with D12 (own API), to be read before PR 1
 
