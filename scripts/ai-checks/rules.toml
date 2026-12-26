@@ -53,7 +53,8 @@ tests = true
 skill = "design"
 why = "agreeing the approach before building it"
 design = true
-path = '^(?!\.specs/|docs/)(?!.*\.(md|csv|txt)$)'
+# The contract is part of the design, so it needs no design pull request of its own.
+path = '^(?!\.specs/|specs/|docs/)(?!.*\.(md|csv|txt)$)'
 tests = true
 
 [[rule]]
