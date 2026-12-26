@@ -15,7 +15,7 @@
 
 Each endpoint PR stacks on the one before, per the repo rules. Every migration works with the previous release's code (C105); the HikariCP pool size is a setting (C106). Event rules (who may confirm, disputes, Unanswered after 1 day, insights) run on the phones, because the server sees only ciphertext.
 
-**Before testers (owner: the user):** a DPIA that names the server's times and link records as special-category metadata (GDPR Art. 9, 35); the processor list (host, identity provider, APNs, FCM) and the record of processing (Art. 30); the consent text and its version (C88); a point-in-time restore on the managed database and one restore drill (C104); two SLOs with burn-rate alerts (C108).
+**Before testers (owner: the user):** a DPIA that names the server's times and link records as special-category metadata (GDPR Art. 9, 35); the processor list (host, identity provider, APNs, FCM) and the record of processing (Art. 30); the consent text and its version (C88); a point-in-time restore on the managed database and one restore drill that checks the erasure log is reapplied (C104, C115); two SLOs with burn-rate alerts (C108).
 
 **Before store submission:** Apple's privacy details and Play's Data safety form (C91, STO-003); account deletion inside the app (ACC-005, Apple 5.1.1(v)); the app's safety and hardening rows (SAF-001–004, SEC-003, SEC-006–012); an https type URL for each error code once the product has a domain (C101).
 

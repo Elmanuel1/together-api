@@ -975,10 +975,10 @@ components:
           nullable: true
           description: Null when the partner deleted their account.
         publicKey:
-          allOf:
-            - $ref: '#/components/schemas/PublicKey'
+          type: string
+          pattern: '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'
           nullable: true
-          description: The partner's public key; null when they deleted their account.
+          description: The partner's X25519 public key, 32 bytes in base64; null when they deleted their account.
     PushTokenRegistration:
       type: object
       additionalProperties: false
