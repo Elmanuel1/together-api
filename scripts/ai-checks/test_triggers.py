@@ -26,6 +26,12 @@ EXAMPLES = [
     ("a new or changed endpoint", KT, '    routing { get("/health") { call.respond(ok) } }'),
     ("a new or changed endpoint", KT, 'fun Route.me() = get("/me") { }'),
     ("a new or changed endpoint", KT, "    get<Me> { call.respond(me) }"),
+    ("a new or changed endpoint", KT, "    get(Paths.ME) { call.respond(me) }"),
+    ("a new or changed endpoint", KT, '    get(Regex("a")) { }'),
+    ("a new or changed endpoint", KT, '    route(path = "/x") {'),
+    ("a new or changed endpoint", KT, '    get(Regex("/user/(?<id>\\d+)")) {'),
+    ("a new or changed endpoint", KT, '    get(Regex(foo("a"))) {'),
+    ("a new or changed endpoint", KT, '    get(Regex(foo("(a)"))) {'),
     ("an upload", KT, "  call.receiveMultipart()"),
     ("a new outside call", KT, "  val client = HttpClient(CIO)"),
     ("watching a new outside call", KT, "  val client = HttpClient(CIO)"),
@@ -79,6 +85,13 @@ class Triggers(unittest.TestCase):
             (KT, '    log.info("the route (main)")'),
             (KT, "    fun <T> get(key: String): T"),
             (KT, "    private fun  get(id: Long) {"),
+            (KT, "    val repo: UserRepo = get()"),
+            (KT, "    fun remove(id: Int) = delete(id)"),
+            (KT, "        delete(id)"),
+            (KT, "    if (get(id) == null) {"),
+            (KT, "    if (delete(id)) {"),
+            (KT, "    while (get() != null) {"),
+            (KT, '    require(delete(id) > 0) { "gone" }'),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])
