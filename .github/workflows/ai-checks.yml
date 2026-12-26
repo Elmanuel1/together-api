@@ -1,0 +1,109 @@
+name: ai-checks
+
+# Fails when the description does not show a pass for each skill and each review check the change needs, or names no
+# requirement that a feature or a migration meets, or when one pull request holds a spec and a feature
+# (scripts/ai-checks/rules.toml), or when the last review round is not of the latest
+# commit. It runs no AI: it reads the reviewer's verdicts.
+# A draft only gets warnings.
+# Every pull request is checked, so each one in a stack gets its own status page.
+# The check runs from the pull request itself, so a pull request can change the check, its rules or this file and pass.
+# Only a repository ruleset that requires this workflow from main closes that; until then the check trusts the pull request.
+# A pull request Dependabot opens is skipped: nobody writes its description. Every other bot, an AI agent's included, is checked.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
+
+concurrency:
+  group: ai-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# The pull request's code runs in the first job, which can only read. The second job holds the write token and runs no
+# code from the pull request: it only publishes the page the first job made.
+permissions: {}
+
+jobs:
+  skills:
+    name: ai-checks
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        # shell: bash turns on pipefail, so a page that fails fails the step instead of leaving the file list short.
+        shell: bash
+        run: |
+          # The pull request as it is now: a re-run judges the current description, not the one the event carried.
+          gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" > "$RUNNER_TEMP/pull.json"
+          jq --slurpfile now "$RUNNER_TEMP/pull.json" '.pull_request = $now[0]' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/event.json"
+          jq -r '.body_html // empty' "$RUNNER_TEMP/pull.json" > "$RUNNER_TEMP/body.html"
+          gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
+          # GitHub lists at most 3000 files; a longer list would be judged on part of the change.
+          expected=$(jq .changed_files "$RUNNER_TEMP/pull.json")
+          listed=$(jq length "$RUNNER_TEMP/files.json")
+          [ "$listed" -eq "$expected" ] || { echo "Listed $listed of $expected changed files"; exit 1; }
+
+      - name: Test the check
+        run: python3 -m unittest discover -s scripts/ai-checks
+
+      - name: Check the pull request
+        run: |
+          python3 scripts/ai-checks/ai_checks.py "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
+
+      # A run that stopped before the check wrote its page still replaces the page of an earlier run.
+      - name: Write a page that says the check did not finish
+        if: ${{ failure() }}
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ -f "$RUNNER_TEMP/artifact.json" ] || jq -n --arg sha "$SHA" --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{type: "embedded_html", commit_oid: $sha, body: "<p>The check did not finish, so nothing here is judged yet. <a href=\"\($url)\">Open the run</a> to see why.</p>"}' \
+            > "$RUNNER_TEMP/artifact.json"
+
+      # Also when the check failed: the page shows what to fix.
+      - name: Keep the status page for the publish job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-checks-page
+          path: ${{ runner.temp }}/artifact.json
+          retention-days: 1
+
+  publish:
+    name: publish the status page
+    needs: skills
+    if: ${{ !cancelled() && needs.skills.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Write only publishes the status page to the Artifacts tab.
+      pull-requests: write
+    steps:
+      # GitHub's Artifacts tab is a public preview: a failure here, or on a fork whose token can't write, shows no red check.
+      - name: Fetch the status page
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ai-checks-page
+          path: ${{ runner.temp }}
+
+      - name: Publish the status page to the Artifacts tab
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api -X PUT "repos/$REPO/pulls/$PR/artifacts/ai-checks" -H "X-GitHub-Api-Version: 2026-03-10" \
+            --input "$RUNNER_TEMP/artifact.json" --silent
