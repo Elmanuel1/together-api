@@ -7,7 +7,7 @@
 | ACC-002 | (deferred) The app shall offer Sign in with Apple and Google sign-in on both platforms. |
 | ACC-003 | When a person signs up, the app shall ask for a date of birth, store only whether they are 18 or over, and refuse sign-up for anyone under 18. |
 | ACC-004 | (deferred) When a person asks to reset their password, the app shall email a reset link that opens the new-password screen. |
-| ACC-005 | When a person deletes their account from inside the app (or from the web page, STO-002), the system shall delete their account, keys, sign-ins, push tokens and Apple tokens, and erase every entry they wrote from the server and from their partner's phone (C113); the partner keeps their own entries. |
+| ACC-005 | When a person deletes their account from inside the app (or from the web page, STO-002), the system shall delete their account, keys, sign-ins, push tokens and Apple tokens, and erase every entry they wrote from the server, and from their partner's phone until the couple's erasure 30 days after an unlink (C113, C114); a partner phone that has not read the deletion markers by then keeps its copy, and the partner keeps their own entries. |
 | ACC-006 | The API shall identify the caller only from a bearer token's subject, verified against a configured issuer, so identity providers (email, Apple, Google, SAML, OIDC) can be added without API changes. |
 | ACC-007 | If a request has no valid token, then the API shall answer 401. |
 | ACC-008 | When a person signs up, the app shall show a separate consent screen for storing data about their sex life, say what is stored and who processes it, and record the version of the text they agreed to; withdrawing consent shall start account deletion. |
