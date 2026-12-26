@@ -6,8 +6,8 @@ name: ai-checks
 # commit. It runs no AI: it reads the reviewer's verdicts.
 # A draft only gets warnings.
 # Every pull request is checked, so each one in a stack gets its own status page.
-# The check runs from the pull request itself, so a pull request can change it: a change to the check or this file
-# triggers the security review. A repository ruleset that requires this workflow from main would close that.
+# The check runs from the pull request itself, so a pull request can change the check, its rules or this file and pass.
+# Only a repository ruleset that requires this workflow from main closes that; until then the check trusts the pull request.
 # A pull request Dependabot opens is skipped: nobody writes its description. Every other bot, an AI agent's included, is checked.
 on:
   pull_request:

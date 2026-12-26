@@ -100,8 +100,9 @@ def why(reasons):
 
 def check(config, rules, title, body, files):
     needed, rows = triggered(config, rules, title, files), skill_rows(body)
-    # Where no review is called for, only the user can judge the reason for a skip.
-    high_stakes = "review" not in needed or any(re.search(config["risky_paths"], f["filename"]) for f in files)
+    # Where no reviewer judges a skip, because no review is called for or it was skipped, only the user can.
+    review_skipped = rows.get("review", "").lower().startswith("not used:")
+    high_stakes = "review" not in needed or review_skipped or any(re.search(config["risky_paths"], f["filename"]) for f in files)
     findings = [judge(skill, rows[skill], body, config, reasons, high_stakes) if skill in rows
                 else Finding(skill, "MISSING", f"no row in ## Skills. It covers {why(reasons)}")
                 for skill, reasons in needed.items()]

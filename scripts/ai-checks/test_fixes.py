@@ -53,6 +53,20 @@ class Fixes(unittest.TestCase):
         self.assertNotIn("## Next", text)
         self.assertTrue(text.startswith("\n```bash\n## seed data"))
 
+    def test_with_review_skipped_every_other_skip_needs_the_user(self):
+        body = f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Not used: hotfix (user OK 2026-12-26) |\n| test | w | Not used: later |"
+        config, rules = ai_checks.load_rules()
+        _, findings = ai_checks.check(config, rules, "x", body, [{"filename": KT, "status": "modified", "patch": "+x"}])
+        self.assertEqual("ASK", next(finding.verdict for finding in findings if finding.skill == "test"))
+
+    def test_a_failed_requirement_fails_the_requirements_check(self):
+        import checks
+        config, _ = ai_checks.load_rules()
+        body = "## Requirements\n| ID | Result |\n|---|---|\n| API-1 | PASS |\n| API-2 | FAIL |"
+        found = checks.judge_requirements(config, [{"filename": KT, "status": "modified", "patch": "+x"}], body, set())
+        self.assertEqual(["MISSING"], [check.verdict for check in found])
+        self.assertIn("API-2", found[0].detail)
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 
