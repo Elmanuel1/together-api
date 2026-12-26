@@ -113,6 +113,11 @@ class Fixes(unittest.TestCase):
                      "PASS on 1.0, 2.0 FAILED", "PASS on Java 25.0 FAILED", "PASS: case 0 FAILED", "PASS, retry 0 FAILED"):
             self.assertEqual("failed", pr_body.outcome(said), said)
 
+    def test_a_heading_that_only_starts_with_the_name_is_another_section(self):
+        body = "## Requirements met\nsummary\n\n## Requirements\n| ID | Result |\n|---|---|\n| QF-1 | PASS |\n\n## Staging verification: PASS\nok"
+        self.assertEqual(["QF-1"], [case.name for case in pr_body.cases(body, "Requirements")])
+        self.assertIn("ok", pr_body.section(body, "Staging verification"))
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 

@@ -37,7 +37,7 @@ jobs:
       - name: Test the check
         run: python3 -m unittest discover -s scripts/ai-checks
 
-      - name: Check the pull request
+      - name: Read the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -54,6 +54,10 @@ jobs:
           expected=$(jq .changed_files "$RUNNER_TEMP/pull.json")
           listed=$(jq length "$RUNNER_TEMP/files.json")
           [ "$listed" -eq "$expected" ] || { echo "Listed $listed of $expected changed files"; exit 1; }
+
+      # The pull request's own code runs here, so this step holds no token.
+      - name: Check the pull request
+        run: |
           python3 scripts/ai-checks/ai_checks.py "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 
       # GitHub's Artifacts tab is a public preview: a failure here does not fail the check.

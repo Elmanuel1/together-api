@@ -39,7 +39,8 @@ def section(body, name):
     # The heading may carry the verdict itself: "## Staging verification: FAIL".
     # A "## " line inside a code block, such as a shell comment, does not end the section.
     hidden = FENCE.sub(lambda block: re.sub(r"(?m)^#", " ", block[0]), body)
-    found = re.search(rf"^## {re.escape(name)}\b.*?(?=^## |\Z)", hidden, re.M | re.S)
+    # Only this heading, alone or with its verdict: "## Requirements met" is not "## Requirements".
+    found = re.search(rf"^## {re.escape(name)}(?=[ \t]*(?::|$)).*?(?=^## |\Z)", hidden, re.M | re.S)
     return body[found.start() + len(f"## {name}"):found.end()] if found else ""
 
 
