@@ -107,10 +107,12 @@ class Fixes(unittest.TestCase):
         self.assertEqual([["Security", "PASS", "y"]], pr_body.table(example + "| Check | Result | Detail |\n|---|---|---|\n| Security | PASS | y |", ["Check"]))
 
     def test_a_count_of_no_failures_is_a_pass(self):
-        for said in ("PASS, 0 FAILED", "12 PASSED, 0 FAILED", "PASS, 0 failed", "PASS (0 FAILED)", "12 PASSED, 0 tests FAILED"):
+        for said in ("PASS, 0 FAILED", "12 PASSED, 0 FAILED", "PASS, 0 failed", "PASS (0 FAILED)", "12 PASSED, 0 tests FAILED",
+                     "PASS [0 FAILED]", "12 PASSED: 0 FAILED", "PASS, 0 FAILURES"):
             self.assertEqual("passed", pr_body.outcome(said), said)
         for said in ("12 PASSED, 1 FAILED", "4 PASS / 1 unrelated FAIL", "10 PASSED, 0 FAILED, FAIL on retry",
-                     "PASS on 1.0, 2.0 FAILED", "PASS on Java 25.0 FAILED", "PASS: case 0 FAILED", "PASS, retry 0 FAILED"):
+                     "PASS on 1.0, 2.0 FAILED", "PASS on Java 25.0 FAILED", "PASS: case 0 FAILED", "PASS, retry 0 FAILED",
+                     "PASS, 2 FAILURES", "PASS, 3 failures", "PASS, 1 FAILURE", "PASS, 2 FAILS"):
             self.assertEqual("failed", pr_body.outcome(said), said)
 
     def test_a_heading_that_only_starts_with_the_name_is_another_section(self):
