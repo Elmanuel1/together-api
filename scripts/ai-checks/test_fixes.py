@@ -67,6 +67,16 @@ class Fixes(unittest.TestCase):
         self.assertEqual(["MISSING"], [check.verdict for check in found])
         self.assertIn("API-2", found[0].detail)
 
+    def test_a_card_shows_the_reviewers_state_not_the_authors_word(self):
+        import page
+        import pr_body
+        from reviews import ENTRY_COLUMNS
+        case = pr_body.cases("## Requirements\n| ID | Result |\n|---|---|\n| QF-1 | PASS |", "Requirements")[0]
+        failed = pr_body.table("| Entry | Verdict | Why |\n|---|---|---|\n| QF-1 | FAIL | It opened. |", ENTRY_COLUMNS)
+        claims = {"QF-1": 1}
+        self.assertIn(">Failed<", page.case_card("Requirements", case, failed, claims, {}, [])[1])
+        self.assertIn(">Waiting for the reviewer<", page.case_card("Requirements", case, [], claims, {}, [])[1])
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 
