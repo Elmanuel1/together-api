@@ -32,11 +32,9 @@ class Rule:
             return False
         if not self.line:
             return True
-        # GitHub leaves out the patch of a very large file: assume the line is there.
+        # GitHub leaves out the patch of a very large file: assume the line is there if the file changed on that side.
         if file.get("patch") is None:
-            if "additions" in file or "deletions" in file:
-                return ("+" in self.sign and file.get("additions", 0) > 0) or ("-" in self.sign and file.get("deletions", 0) > 0)
-            return file.get("changes", 0) > 0
+            return ("+" in self.sign and file.get("additions", 0) > 0) or ("-" in self.sign and file.get("deletions", 0) > 0)
         return any(re.search(self.line, l[1:]) for l in file["patch"].splitlines() if l.startswith(tuple(self.sign)))
 
 

@@ -52,6 +52,9 @@ class Fixes(unittest.TestCase):
         self.assertIn("| refund | FAIL |", text)
         self.assertNotIn("## Next", text)
         self.assertTrue(text.startswith("\n```bash\n## seed data"))
+        for fence, close in (("~~~", "~~~"), ("``` bash", "```"), ("````sql", "````")):
+            other = body.replace("```bash", fence, 1).replace("```\n| Case", close + "\n| Case", 1)
+            self.assertIn("| refund | FAIL |", pr_body.section(other, "Staging verification"), fence)
 
     def test_with_review_skipped_every_other_skip_needs_the_user(self):
         body = f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Not used: hotfix (user OK 2026-12-26) |\n| test | w | Not used: later |"
@@ -84,10 +87,9 @@ class Fixes(unittest.TestCase):
             file = {"filename": "specs/openapi.yaml", "status": "modified", "patch": None, **counts}
             return [rule.why for reasons in ai_checks.triggered(config, rules, "x", [file]).values() for rule in reasons]
         loses = "an API contract loses a path, a field or a required entry"
-        self.assertNotIn(loses, why(additions=900, deletions=0, changes=900))
-        self.assertIn(loses, why(additions=0, deletions=40, changes=40))
-        self.assertIn("a new API path", why(additions=900, deletions=0, changes=900))
-        self.assertIn(loses, why(changes=40))
+        self.assertNotIn(loses, why(additions=900, deletions=0))
+        self.assertIn(loses, why(additions=0, deletions=40))
+        self.assertIn("a new API path", why(additions=900, deletions=0))
 
 
 if __name__ == "__main__":

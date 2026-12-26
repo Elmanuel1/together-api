@@ -21,7 +21,7 @@ from pathlib import Path
 import evidence
 import page
 from checks import judge_checks, judge_latest, judge_requirements
-from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table, was_reviewed
+from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table, review_skipped, skill_rows, was_reviewed
 from reviews import WHY_COLUMNS, judge_entries, judge_rounds, judge_why
 from rules import Rule, load_rules, triggered  # noqa: F401
 
@@ -38,10 +38,6 @@ class Finding:
     verdict: str             # OK, MISSING, ASK (the user decides) or REVIEW (a reviewer judges the reason)
     detail: str
     why: str = ""            # the reviewer's reason, in plain words
-
-
-def skill_rows(body):
-    return {row[0].removeprefix("tosspaper:"): row[2] for row in table(section(body, "Skills")) if len(row) >= 3}
 
 
 def judge_used(proof, body, reasons):
@@ -101,8 +97,7 @@ def why(reasons):
 def check(config, rules, title, body, files):
     needed, rows = triggered(config, rules, title, files), skill_rows(body)
     # Where no reviewer judges a skip, because no review is called for or it was skipped, only the user can.
-    review_skipped = rows.get("review", "").lower().startswith("not used:")
-    high_stakes = "review" not in needed or review_skipped or any(re.search(config["risky_paths"], f["filename"]) for f in files)
+    high_stakes = "review" not in needed or review_skipped(rows) or any(re.search(config["risky_paths"], f["filename"]) for f in files)
     findings = [judge(skill, rows[skill], body, config, reasons, high_stakes) if skill in rows
                 else Finding(skill, "MISSING", f"no row in ## Skills. It covers {why(reasons)}")
                 for skill, reasons in needed.items()]

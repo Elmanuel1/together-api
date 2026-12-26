@@ -42,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        # bash, not sh: a failed page fails the step instead of leaving the file list short.
+        # shell: bash turns on pipefail, so a page that fails fails the step instead of leaving the file list short.
         shell: bash
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
