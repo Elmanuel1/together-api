@@ -1,0 +1,188 @@
+# When a change calls for a skill. Each rule is one trigger; the fields are described on Rule in rules.py.
+# A skill missed on a pull request is a rule to add here.
+
+tests = '(^|/)src/(test|commonTest|jvmTest|iosTest)/|(^|/)test_[^/]+\.py$'
+# Only high-stakes skips need the user's OK: one of these skills, any skill on a change to one of the risky paths, or any skill on a change no reviewer reads.
+# The reviewer judges every other reason.
+required = ["pr-body", "security", "review"]
+risky_paths = '(?i)billing|payment|(^|/)db/migration/'
+# A plan's own folder. It holds requirements.md and adr/.
+plans = '^\.specs/[^/]+/'
+
+# The kinds of change that must meet at least one requirement, with its ID. Nothing replaces it.
+requirements = ["a migration", "a feature"]
+
+# A pull request holds one kind of change. The review checks each kind has to pass; any other check can say why it does not apply.
+# CI and the checks themselves are no kind: they go with any change and meet no requirement of the product.
+[kinds]
+"a spec" = '^\.specs/|^specs/(?!.*\.md$)'
+"a migration" = '(^|/)db/migration/.*\.sql$'
+# Anything but a spec, a migration, CI, these checks, a document or a picture.
+"a feature" = '(?i)^(?!\.specs/|specs/|\.github/|scripts/ai-checks/|(.*/)?db/migration/.*\.sql$)(?!.*\.(md|csv|txt|pdf|png|jpe?g|svg|webp|gif|ico)$)'
+
+[checks]
+all = ["Script checks", "/code-review", "code-design", "sql-transactions", "Bugs", "Architecture", "Complexity", "Duplication", "Stage skills", "Security", "Removals"]
+"a spec" = ["Script checks", "Architecture", "Complexity", "Duplication", "Stage skills", "Security"]
+"a migration" = ["Script checks", "sql-transactions", "Architecture", "Complexity", "Stage skills", "Security"]
+"a feature" = ["Script checks", "/code-review", "code-design", "Bugs", "Architecture", "Complexity", "Duplication", "Stage skills", "Security"]
+
+[[rule]]
+skill = "design"
+why = "the plan the work will follow"
+path = '^\.specs/'
+
+[[rule]]
+skill = "security"
+why = "a plan for who can see or change data"
+path = '^\.specs/'
+
+[[rule]]
+skill = "review"
+why = "a second look at the plan by someone who did not write it"
+path = '^\.specs/'
+section = "Reviews"
+rounds = true
+
+[[rule]]
+skill = "pr-body"
+why = "a description a reader can follow"
+path = '.'
+tests = true
+
+[[rule]]
+skill = "design"
+why = "agreeing the approach before building it"
+design = true
+path = '^(?!\.specs/|docs/)(?!.*\.(md|csv|txt)$)'
+tests = true
+
+[[rule]]
+skill = "security"
+why = "keeping out anyone who should not see or change data"
+path = '^(?!\.specs/|docs/)(?!.*\.(md|csv|txt)$)'
+tests = true
+
+[[rule]]
+skill = "security"
+why = "a new or changed endpoint"
+path = 'src/main/.*\.kt$'
+line = '\b(get|post|put|patch|delete|head|options|route)\s*\('
+
+[[rule]]
+skill = "security"
+why = "a new API path"
+path = '^specs/.*openapi.*\.ya?ml$'
+line = '^  /[\w{]'
+
+[[rule]]
+skill = "security"
+why = "who may call it"
+path = 'src/main/.*\.kt$'
+line = '\bauthenticate\s*\(|install\s*\(\s*Authentication|\bjwt\s*[({]|\bverifier\s*\('
+sign = "+-"
+
+[[rule]]
+skill = "security"
+why = "an upload"
+path = 'src/main/.*\.kt$'
+line = 'receiveMultipart|PartData'
+
+[[rule]]
+skill = "security"
+why = "a new outside call"
+path = 'src/main/.*\.kt$'
+line = '\bHttpClient\s*\(|\bURL\s*\(|\bJwkProviderBuilder\b'
+
+[[rule]]
+skill = "security"
+why = "CI permissions"
+path = '^\.github/(workflows|actions)/'
+line = '^\s*permissions:|^\s*[\w-]+: *(read|write)\b'
+sign = "+-"
+
+[[rule]]
+skill = "security"
+why = "a secret or token in CI"
+path = '^\.github/(workflows|actions)/'
+line = 'secrets\.\w+|github\.token'
+
+[[rule]]
+skill = "security"
+why = "an action CI runs"
+path = '^\.github/(workflows|actions)/'
+line = 'uses: *(?!\./)[\w-]+/'
+
+[[rule]]
+skill = "security"
+why = "a dependency or base image"
+path = '(^|/)(Dockerfile[^/]*|libs\.versions\.toml)$'
+
+[[rule]]
+skill = "build"
+why = "building it the way the rest of the product is built"
+path = 'src/main/|(^|/)db/migration/|(^|/)(libs\.versions\.toml|[\w.-]+\.gradle\.kts|gradle\.lockfile|verification-metadata\.xml|gradle\.properties)$'
+
+[[rule]]
+skill = "sre-monitoring"
+why = "a scheduled or background job"
+path = 'src/main/.*\.kt$'
+line = '\b(launch|async)\s*[({]|\bfixedRateTimer\b|\bScheduledExecutorService\b'
+
+[[rule]]
+skill = "sre-monitoring"
+why = "watching a new outside call"
+path = 'src/main/.*\.kt$'
+line = '\bHttpClient\s*\(|\bURL\s*\(|\bJwkProviderBuilder\b'
+
+[[rule]]
+skill = "sre-monitoring"
+why = "new shared capacity (slots, pool, queue)"
+path = 'src/main/.*\.kt$'
+line = '\b(Semaphore|Channel|ThreadPoolExecutor|LinkedBlockingQueue)\s*[(<]|newFixedThreadPool|maximumPoolSize'
+
+[[rule]]
+skill = "sre-canarying-releases"
+why = "how a deploy runs"
+path = '^\.github/workflows/.*deploy'
+line = '^(?!\s*(runs-on:|uses:|#|$))'
+
+[[rule]]
+skill = "sre-eliminating-toil"
+why = "a scheduled automation"
+path = '^\.github/workflows/'
+line = '^\s*- cron:'
+
+[[rule]]
+skill = "ship-first"
+why = "an API contract loses a path, a field or a required entry"
+path = '^specs/.*openapi.*\.ya?ml$'
+line = '^\s+(/[\w{]|operationId:|\w+:$|- \w+$)'
+sign = "-"
+
+[[rule]]
+skill = "test"
+why = "proof that each new behaviour works"
+path = 'src/main/.*\.kt$|^shared/(?!.*\.md$)'
+section = "Tests"
+
+[[rule]]
+skill = "test"
+why = "proof that each new behaviour works"
+path = '^scripts/.*\.(py|sh|mjs)$|^\.github/scripts/'
+section = "Tests"
+
+[[rule]]
+skill = "tosspaper-testing"
+why = "proof that it works on a running server, not only in tests"
+path = 'src/main/|(^|/)db/migration/|(^|/)Dockerfile$'
+section = "Staging verification"
+evidence = "api"
+rejects = '(?im)^(?!\s*\|).*\bnot (yet )?(verified|deployed)\b|\A\W*(pending|not yet|not applied|to record)\b|\A(?:(?!\s*\|).*\n)*(?!\s*\|).*\bwait(?:s|ing)? on the user\b|(?-i:\bFAILS\b|[|:]\W*FAIL\b)'
+
+[[rule]]
+skill = "review"
+why = "a second look by someone who did not write it"
+path = '^(?!\.specs/|docs/)(?!.*\.(md|csv|txt)$)'
+tests = true
+section = "Reviews"
+rounds = true
