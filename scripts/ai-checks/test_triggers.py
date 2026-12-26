@@ -87,6 +87,10 @@ class Triggers(unittest.TestCase):
             (KT, "    val repo: UserRepo = get()"),
             (KT, "    fun remove(id: Int) = delete(id)"),
             (KT, "        delete(id)"),
+            (KT, "    if (get(id) == null) {"),
+            (KT, "    if (delete(id)) {"),
+            (KT, "    while (get() != null) {"),
+            (KT, '    require(delete(id) > 0) { "gone" }'),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])
