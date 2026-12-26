@@ -52,7 +52,8 @@ class Rules(unittest.TestCase):
             ("docs/a.md", "x", {"pr-body"}),
             ("README.md", "x", {"pr-body"}),
             (".specs/a/requirements.md", "x", BASE),
-            ("specs/openapi.yaml", "x", BASE),
+            ("specs/openapi.yaml", "x", BASE - {"design"}),
+            ("specs/openapi.yaml", "  /v1/invites:", BASE - {"design"}),
         ]
         for name, line, expected in cases:
             with self.subTest(name=name, line=line):
