@@ -161,9 +161,9 @@ class WireFormatTest {
     fun api083ProblemNeedsOnlyItsCode() {
         assertEquals(Problem(code = "api.invite.gone"), Json.decodeFromString<Problem>("""{"code":"api.invite.gone"}"""))
         assertEquals(
-            Problem(code = "api.unavailable", type = "urn:together:problem:api.unavailable", title = "Service Unavailable", status = 503, instance = "/v1/me"),
+            Problem(code = "api.unavailable", type = "about:blank", title = "Service Unavailable", status = 503, instance = "/v1/me"),
             Json.decodeFromString<Problem>(
-                """{"type":"urn:together:problem:api.unavailable","title":"Service Unavailable","status":503,"instance":"/v1/me","code":"api.unavailable"}""",
+                """{"type":"about:blank","title":"Service Unavailable","status":503,"instance":"/v1/me","code":"api.unavailable"}""",
             ),
         )
     }
