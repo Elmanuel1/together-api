@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform) apply false
     application
 }
 
@@ -30,9 +31,12 @@ dependencies {
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotest.runner)
+    testImplementation(libs.jackson.dataformat.yaml)
 }
 
 tasks.test {
     useJUnitPlatform()
     inputs.file(".specs/couples-v1/test-scenarios.md")
+    inputs.file(".specs/couples-v1/requirements.md")
+    inputs.file("specs/openapi.yaml")
 }
