@@ -22,7 +22,7 @@ Two partners keep one record of intimate moments, including refusals and their r
 - The server can't read or leak entries; a database breach exposes only metadata (who is linked, how many events, when).
 - Insights and the "no answer after 1 day" rule run on the phone.
 - A lost phone plus a lost phrase means lost history. This is stated at the recovery-key step.
-- Accepted risks: no post-quantum protection (12b); Google Play pages read only through search (9a–9d, 10b); the store might read the app as monitoring (9b).
+- Accepted risks: no post-quantum protection (12b); Google Play pages read only through search (9a–9d, 10b); the store might read the app as monitoring (9b); the Kotlin/Native toolchain is downloaded without a checksum check, for iOS builds and tests only (16u).
 
 ## Alternatives considered
 

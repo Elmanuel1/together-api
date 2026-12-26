@@ -67,7 +67,7 @@ tests = true
 skill = "security"
 why = "a new or changed endpoint"
 path = 'src/main/.*\.kt$'
-line = '\b(get|post|put|patch|delete|head|options|route)\s*\('
+line = '^\s*(get|post|put|patch|delete|head|options|route)\s*[({]'
 
 [[rule]]
 skill = "security"
@@ -79,7 +79,7 @@ line = '^  /[\w{]'
 skill = "security"
 why = "who may call it"
 path = 'src/main/.*\.kt$'
-line = '\bauthenticate\s*\(|install\s*\(\s*Authentication|\bjwt\s*[({]|\bverifier\s*\('
+line = '\bauthenticate\s*[({]|install\s*\(\s*Authentication|\bjwt\s*[({]|\bverifier\s*\('
 sign = "+-"
 
 [[rule]]
