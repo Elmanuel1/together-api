@@ -33,7 +33,7 @@ Health probes: `/livez` and `/readyz`.
 ./gradlew :shared:jvmTest           # checks each model reads and writes the JSON the spec shows
 ```
 
-The models are generated on every build and never committed. `shared` is a Kotlin Multiplatform module with JVM and iOS targets. Linux compiles the iOS code but can't link it or run its tests, so CI does that in a separate macOS job. Read an error body with `Json { ignoreUnknownKeys = true }`: the contract lets an error carry members beyond its code, such as `instance`. Every other body is read strictly. `SpecTest` checks that the spec names exactly the endpoints and exactly the error codes the requirements define.
+The models are generated on every build and never committed. `shared` is a Kotlin Multiplatform module with JVM and iOS targets. Linux compiles the iOS code but can't link it or run its tests, so CI does that in a separate macOS job. Read an error body with `Json { ignoreUnknownKeys = true }`: the contract lets an error carry members beyond the ones it names. Every other body is read strictly. `SpecTest` checks that the spec names exactly the endpoints and exactly the error codes the requirements define.
 
 ## Design
 
