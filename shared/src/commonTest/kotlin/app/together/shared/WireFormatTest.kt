@@ -10,7 +10,7 @@ import app.together.shared.model.Health
 import app.together.shared.model.InviteAcceptance
 import app.together.shared.model.InviteCreated
 import app.together.shared.model.InvitePreview
-import app.together.shared.model.InviteStatus
+import app.together.shared.model.InvitePreviewRequest
 import app.together.shared.model.Partner
 import app.together.shared.model.Platform
 import app.together.shared.model.Problem
@@ -36,8 +36,8 @@ class WireFormatTest {
 
     @Test
     fun api083ProfileSave() = assertWire(
-        ProfileSave(isAdult = true, displayName = "Sam", publicKey = key),
-        """{"isAdult":true,"displayName":"Sam","publicKey":"$key"}""",
+        ProfileSave(isAdult = true, consentVersion = "2026-12-26", displayName = "Sam", publicKey = key),
+        """{"isAdult":true,"consentVersion":"2026-12-26","displayName":"Sam","publicKey":"$key"}""",
     )
 
     @Test
@@ -82,10 +82,11 @@ class WireFormatTest {
     @Test
     fun api083Invites() {
         assertWire(InviteCreated("7K3M9Q", "2026-12-28T10:00:00Z"), """{"code":"7K3M9Q","expiresAt":"2026-12-28T10:00:00Z"}""")
+        assertWire(InvitePreviewRequest("7K3M9Q"), """{"code":"7K3M9Q"}""")
         assertWire(InvitePreview("Alex", key), """{"displayName":"Alex","publicKey":"$key"}""")
         assertWire(
-            InviteAcceptance(InviteStatus.accepted, key, wrapped, key, wrapped),
-            """{"status":"accepted","inviterPublicKey":"$key","inviterWrappedKey":"$wrapped",
+            InviteAcceptance("7K3M9Q", key, wrapped, key, wrapped),
+            """{"inviteCode":"7K3M9Q","inviterPublicKey":"$key","inviterWrappedKey":"$wrapped",
                 "acceptorPublicKey":"$key","acceptorWrappedKey":"$wrapped"}""",
         )
     }
@@ -107,6 +108,7 @@ class WireFormatTest {
             authorMemberId = "11111111-1111-4111-8111-111111111111",
             createdAt = "2026-12-26T13:00:00.123Z",
             ciphertext = wrapped,
+            deletedEventId = null,
         )
         assertWire(
             EventPost("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", wrapped),
@@ -116,16 +118,33 @@ class WireFormatTest {
             EventPage(listOf(event), hasMore = false, cursor = Long.MAX_VALUE),
             """{"events":[{"eventId":"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d","sequence":9223372036854775807,
                 "authorMemberId":"11111111-1111-4111-8111-111111111111","createdAt":"2026-12-26T13:00:00.123Z",
-                "ciphertext":"$wrapped"}],"hasMore":false,"cursor":9223372036854775807}""",
+                "ciphertext":"$wrapped","deletedEventId":null}],"hasMore":false,"cursor":9223372036854775807}""",
         )
         assertWire(EventPage(emptyList(), hasMore = false, cursor = 7), """{"events":[],"hasMore":false,"cursor":7}""")
     }
+
+    // A deletion marker carries no ciphertext and names the entry it erases.
+    @Test
+    fun api083DeletionMarker() = assertWire(
+        Event(
+            eventId = "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+            sequence = 8,
+            authorMemberId = "11111111-1111-4111-8111-111111111111",
+            createdAt = "2026-12-26T14:00:00Z",
+            ciphertext = null,
+            deletedEventId = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        ),
+        """{"eventId":"5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d","sequence":8,
+            "authorMemberId":"11111111-1111-4111-8111-111111111111","createdAt":"2026-12-26T14:00:00Z",
+            "ciphertext":null,"deletedEventId":"0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"}""",
+    )
 
     @Test
     fun api083EveryFieldIsRequiredExceptProblemDetails() {
         val serializers: List<KSerializer<*>> = listOf(
             ProfileSave.serializer(), Profile.serializer(), Couple.serializer(), Partner.serializer(),
-            PushTokenRegistration.serializer(), InviteCreated.serializer(), InvitePreview.serializer(),
+            PushTokenRegistration.serializer(), InviteCreated.serializer(), InvitePreviewRequest.serializer(),
+            InvitePreview.serializer(),
             InviteAcceptance.serializer(), CoupleUnlink.serializer(), EventPost.serializer(), Event.serializer(),
             EventPage.serializer(), Problem.serializer(), Health.serializer(),
         )
@@ -135,16 +154,16 @@ class WireFormatTest {
                 .filter { descriptor.isElementOptional(it) }
                 .map { "${descriptor.serialName.substringAfterLast('.')}.${descriptor.getElementName(it)}" }
         }
-        assertEquals(listOf("Problem.type", "Problem.title", "Problem.status", "Problem.detail"), optional)
+        assertEquals(listOf("Problem.type", "Problem.title", "Problem.status", "Problem.detail", "Problem.instance"), optional)
     }
 
     @Test
     fun api083ProblemNeedsOnlyItsCode() {
         assertEquals(Problem(code = "api.invite.gone"), Json.decodeFromString<Problem>("""{"code":"api.invite.gone"}"""))
         assertEquals(
-            Problem(code = "api.unavailable", type = "about:blank", title = "Service Unavailable", status = 503),
+            Problem(code = "api.unavailable", type = "about:blank", title = "Service Unavailable", status = 503, instance = "/v1/me"),
             Json.decodeFromString<Problem>(
-                """{"type":"about:blank","title":"Service Unavailable","status":503,"code":"api.unavailable"}""",
+                """{"type":"about:blank","title":"Service Unavailable","status":503,"instance":"/v1/me","code":"api.unavailable"}""",
             ),
         )
     }
@@ -155,7 +174,7 @@ class WireFormatTest {
         val lenient = Json { ignoreUnknownKeys = true }
         assertEquals(
             Problem(code = "api.unavailable"),
-            lenient.decodeFromString<Problem>("""{"code":"api.unavailable","instance":"/v1/me","retryable":true}"""),
+            lenient.decodeFromString<Problem>("""{"code":"api.unavailable","retryable":true}"""),
         )
     }
 }

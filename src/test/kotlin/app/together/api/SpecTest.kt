@@ -24,10 +24,11 @@ class SpecTest : FunSpec({
         operations shouldBe setOf(
             "GET /livez", "GET /readyz",
             "GET /v1/me", "PUT /v1/me", "DELETE /v1/me",
-            "PUT /v1/me/push-tokens", "DELETE /v1/me/push-tokens/{token}",
-            "POST /v1/invites", "GET /v1/invites/{code}", "PATCH /v1/invites/{code}",
+            "PUT /v1/me/push-tokens/{installationId}", "DELETE /v1/me/push-tokens/{installationId}",
+            "POST /v1/invites", "POST /v1/invite-previews", "POST /v1/couples",
             "PATCH /v1/couples/{coupleId}",
             "GET /v1/couples/{coupleId}/events", "POST /v1/couples/{coupleId}/events",
+            "DELETE /v1/couples/{coupleId}/events/{eventId}",
         )
     }
 
