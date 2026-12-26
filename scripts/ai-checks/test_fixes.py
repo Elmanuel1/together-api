@@ -106,6 +106,12 @@ class Fixes(unittest.TestCase):
         self.assertEqual([], pr_body.table(example, ["Check"]))
         self.assertEqual([["Security", "PASS", "y"]], pr_body.table(example + "| Check | Result | Detail |\n|---|---|---|\n| Security | PASS | y |", ["Check"]))
 
+    def test_a_count_of_no_failures_is_a_pass(self):
+        for said in ("PASS, 0 FAILED", "12 PASSED, 0 FAILED", "PASS, 0 failed"):
+            self.assertEqual("passed", pr_body.outcome(said), said)
+        for said in ("12 PASSED, 1 FAILED", "4 PASS / 1 unrelated FAIL", "10 PASSED, 0 FAILED, FAIL on retry"):
+            self.assertEqual("failed", pr_body.outcome(said), said)
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 
