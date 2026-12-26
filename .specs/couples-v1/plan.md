@@ -3,7 +3,8 @@
 | # | PR | Requirements |
 |---|---|---|
 | 1 | API skeleton: Kotlin and Ktor service, the JWT plugin configured against a local test issuer, health probes, CI | API-001, API-002, API-009, API-065; API-062 (readiness with the database, graceful shutdown, ECS logs) is tested in PR 3, once Postgres exists |
-| 2 | OpenAPI spec: couples, invites, events, wrapped keys, push tokens, account, and the Kotlin Multiplatform `shared` module generated from it for the server and the apps (separate PR) | all API rows |
+| 2 | OpenAPI contract: couples, invites, events, wrapped keys, push tokens, account (spec PR) | the endpoints, bodies, statuses and error codes of all API rows |
+| 2b | The Kotlin Multiplatform `shared` module: the request and response types generated from the contract, for the server and the apps (stacked on 2) | API-083 |
 | 3 | Flyway migration (Testcontainers arrives here): profiles, couples, couple_members, invites, events, wrapped_keys, push_tokens, outbox (separate PR) | SEC-002, LNK-003 |
 | 4 | Profiles and public keys: `PUT /v1/me` (is_adult, public key), `GET /v1/me` | ACC-003, SEC-001 |
 | 5 | Invites and linking: `POST /v1/invites`, `GET /v1/invites/{code}` (preview), `PATCH /v1/invites/{code}` {status: accepted}, wrapped couple key per member | LNK-001–003 |
