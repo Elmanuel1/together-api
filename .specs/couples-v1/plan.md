@@ -10,14 +10,14 @@
 | 5 | Invites and linking: `POST /v1/invites`, `POST /v1/invite-previews`, `POST /v1/couples` (code and wrapped keys in the body), the inviter's push through the outbox | LNK-001–003, LNK-005 |
 | 6 | Events: `POST /v1/couples/{id}/events` (ciphertext), `GET` since a cursor with `limit` and the 1 MiB page cap, `DELETE /v1/couples/{id}/events/{eventId}` (deletion marker); outbox push to APNs/FCM with outbox metrics (C107); `PUT` and `DELETE /v1/me/push-tokens/{installationId}` | MOM-001–007, DIS-001–004 (stored as events), SAF-004, SEC-002, SEC-005 |
 | 7 | Unlink and account deletion: `PATCH /v1/couples/{id}` {status: unlinked}, `DELETE /v1/me`; read-only copies kept for 30 days, then deleted (API-094) | LNK-004, ACC-005 |
-| 8 | Key-set cache: restore jwks-rsa's default rate limit and cache 5 keys for 15 minutes (C42, C51, C70), and give the sign-in `503` problem its `urn:together:problem:api.auth.unavailable` type (C101); a small code PR of its own, after PR 1 | API-009, API-060 |
+| 8 | Key-set cache: restore jwks-rsa's default rate limit and cache 5 keys for 15 minutes (C42, C51, C70); a small code PR of its own, after PR 1 | API-009, API-060 |
 | 9 | CI and supply chain, after the stack: actions pinned to SHAs, `timeout-minutes`, `concurrency`, `persist-credentials: false`, wrapper `distributionSha256Sum` validated, macOS runner pinned, Renovate with lockfile regeneration, Kover floor, Jib on distroless `java21` `nonroot`, CycloneDX SBOM, Trivy, provenance (C109, C110, C111) | STO-002 |
 
 Each endpoint PR stacks on the one before, per the repo rules. Every migration works with the previous release's code (C105); the HikariCP pool size is a setting (C106). Event rules (who may confirm, disputes, Unanswered after 1 day, insights) run on the phones, because the server sees only ciphertext.
 
 **Before testers (owner: the user):** a DPIA that names the server's times and link records as special-category metadata (GDPR Art. 9, 35); the processor list (host, identity provider, APNs, FCM) and the record of processing (Art. 30); the consent text and its version (C88); a point-in-time restore on the managed database and one restore drill (C104); two SLOs with burn-rate alerts (C108).
 
-**Before store submission:** Apple's privacy details and Play's Data safety form (C91, STO-003); account deletion inside the app (ACC-005, Apple 5.1.1(v)); the app's safety and hardening rows (SAF-001–004, SEC-003, SEC-006–012).
+**Before store submission:** Apple's privacy details and Play's Data safety form (C91, STO-003); account deletion inside the app (ACC-005, Apple 5.1.1(v)); the app's safety and hardening rows (SAF-001–004, SEC-003, SEC-006–012); an https type URL for each error code once the product has a domain (C101).
 
 **Later:** the mobile app (KMP, the 29 screens); couple-key rotation; platform age signals (Apple's Declared Age Range, Google Play's Age Signals) to back `isAdult`; `typ: at+jwt` once the identity provider is chosen (C112); the identity provider with sign-in methods and organization SSO; v1.1 wishes; release to the stores (re-read the [search] ledger rows first); billing.
 

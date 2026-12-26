@@ -16,7 +16,7 @@ Two partners keep one record of intimate moments, including refusals and their r
 - **Encryption:** each moment and every change to it is an append-only event, encrypted on the phone with the couple key (XChaCha20-Poly1305). The couple key is wrapped to each partner's X25519 key, which is derived from their 12-word phrase.
 - **State:** each phone folds the events into a moment's status (Unanswered, Confirmed, Disputed, Removed). The server never sees a status, a reason or a note.
 - **Unlink:** each partner keeps read-only access to the events on the server for 30 days, then the server deletes the couple; each phone keeps its own copy. Account deletion removes that member and erases every event they wrote (C113); the rest are deleted when no member is left.
-- **Own entries:** each person may delete their own entries, until the server erases the couple 30 days after an unlink (API-094); a phone that has not read the deletion marker by then keeps its copy; deleting an account erases every entry the person wrote (C113). The server deletes the ciphertext and appends a deletion marker, and both phones drop the entry (D13).
+- **Own entries:** each person may delete their own entries, until the server erases the couple 30 days after an unlink (API-094, C114); a phone that has not read the deletion marker by then keeps its copy; deleting an account erases every entry the person wrote (C113). The server deletes the ciphertext and appends a deletion marker, and both phones drop the entry (D13).
 - **Key check:** the invite link and QR code carry the inviter's key fingerprint, and both partners can compare a safety number (C87).
 - **Metadata:** entries are padded to fixed sizes before encryption, and bound to their couple, id and author (C90).
 
