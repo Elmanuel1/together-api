@@ -56,4 +56,4 @@
 | SAF-001 | The app shall offer a quick exit: one tap shows a neutral screen and locks the app. |
 | SAF-002 | Where discreet notifications are on, the app shall show a neutral text with no mention of partners or entries in place of the API's push text. |
 | SAF-003 | The app shall have a support screen with links to relationship-abuse help lines. |
-| SAF-004 | Each person shall be able to delete their own entries, linked or unlinked, until the server erases the couple 30 days after an unlink (API-094); a phone that has not read the deletion marker by then keeps its copy; the entries then disappear from both phones. |
+| SAF-004 | Each person shall be able to delete their own entries, linked or unlinked, until the server erases the couple 30 days after an unlink (API-094, C114); a phone that has not read the deletion marker by then keeps its copy; the entries then disappear from both phones. |

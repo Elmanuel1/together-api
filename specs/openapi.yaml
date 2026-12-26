@@ -53,8 +53,9 @@ info:
 
     **Errors** are `application/problem+json` (RFC 9457) with a `code` member, except the `401`,
     which is the token library's own answer: `WWW-Authenticate: Bearer` and no body. A problem's
-    `type` is `urn:together:problem:<code>`, so each code is its own problem type, and `code`
-    repeats the code. A `/v1` path the API doesn't have gets
+    `type` is `about:blank` and `code` says what went wrong. This departs from RFC 9457 §4.2.1,
+    which reserves `about:blank` for problems that mean no more than their status: each code gets
+    an https type URL once the product has a domain. A `/v1` path the API doesn't have gets
     `404` `api.request.notFound`, and a method a path doesn't take gets `405`
     `api.request.method`, both after the token check. Request headers over 32 KB or a request line
     over 4 KB get the web server's own `400` with no body. Every `429` and `503` carries
@@ -211,7 +212,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: urn:together:problem:api.profile.displayName
+                type: about:blank
                 title: Bad Request
                 status: 400
                 code: api.profile.displayName
@@ -244,7 +245,10 @@ paths:
       description: |
         Deletes your profile, public key, push tokens and invites, and takes your identity and
         wrapped key off each membership. A linked couple is unlinked and your partner gets a push.
-        A couple with no member left is deleted with its events. Without a profile this answers
+        Every entry you wrote is erased: its ciphertext goes and a deletion marker takes its place,
+        as when you delete an entry, so your partner's phone drops it on its next read. Your earlier
+        deletion markers stay. A couple with no member left is deleted with its events. Without a
+        profile this answers
         `204` and changes nothing. The app offers this inside the app; a web page offers it too.
       parameters:
         - $ref: '#/components/parameters/TogetherClient'
@@ -297,7 +301,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: urn:together:problem:api.pushToken.invalid
+                type: about:blank
                 title: Bad Request
                 status: 400
                 code: api.pushToken.invalid
@@ -481,7 +485,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: urn:together:problem:api.invite.keyChanged
+                type: about:blank
                 title: Conflict
                 status: 409
                 code: api.invite.keyChanged
@@ -691,7 +695,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
               example:
-                type: urn:together:problem:api.event.rateLimited
+                type: about:blank
                 title: Too Many Requests
                 status: 429
                 code: api.event.rateLimited
@@ -806,7 +810,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: urn:together:problem:api.client.unsupported
+            type: about:blank
             title: Bad Request
             status: 400
             code: api.client.unsupported
@@ -847,7 +851,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: urn:together:problem:api.unavailable
+            type: about:blank
             title: Service Unavailable
             status: 503
             code: api.unavailable
@@ -864,7 +868,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
           example:
-            type: urn:together:problem:api.invite.gone
+            type: about:blank
             title: Gone
             status: 410
             code: api.invite.gone
@@ -1110,7 +1114,7 @@ components:
         type:
           type: string
           format: uri-reference
-          description: '`urn:together:problem:` followed by the code, such as `urn:together:problem:api.invite.gone`.'
+          description: 'Always `about:blank`; `code` says what went wrong.'
         title:
           type: string
         status:
