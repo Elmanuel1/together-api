@@ -61,6 +61,16 @@ jobs:
         run: |
           python3 scripts/ai-checks/ai_checks.py "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 
+      # A run that stopped before the check wrote its page still replaces the page of an earlier run.
+      - name: Write a page that says the check did not finish
+        if: ${{ failure() }}
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ -f "$RUNNER_TEMP/artifact.json" ] || jq -n --arg sha "$SHA" --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{type: "embedded_html", commit_oid: $sha, body: "<p>The check did not finish, so nothing here is judged yet. <a href=\"\($url)\">Open the run</a> to see why.</p>"}' \
+            > "$RUNNER_TEMP/artifact.json"
+
       # Also when the check failed: the page shows what to fix.
       - name: Keep the status page for the publish job
         if: ${{ !cancelled() }}
@@ -76,19 +86,20 @@ jobs:
     if: ${{ !cancelled() && needs.skills.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # GitHub's Artifacts tab is a public preview: a failure here does not fail the check.
-    continue-on-error: true
     permissions:
       # Write only publishes the status page to the Artifacts tab.
       pull-requests: write
     steps:
+      # GitHub's Artifacts tab is a public preview: a failure here, or on a fork whose token can't write, shows no red check.
       - name: Fetch the status page
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ai-checks-page
           path: ${{ runner.temp }}
 
       - name: Publish the status page to the Artifacts tab
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -109,18 +109,25 @@ class Fixes(unittest.TestCase):
     def test_a_count_of_no_failures_is_a_pass(self):
         for said in ("PASS, 0 FAILED", "12 PASSED, 0 FAILED", "PASS, 0 failed", "PASS (0 FAILED)", "12 PASSED, 0 tests FAILED",
                      "PASS [0 FAILED]", "12 PASSED: 0 FAILED", "PASS, 0 FAILURES",
-                     "12 PASSED, FAILED: 0", "12 PASSED 0 FAILED", "PASS, 0 failing", "PASS, FAILURES = 0"):
+                     "12 PASSED, FAILED: 0", "12 PASSED 0 FAILED", "PASS, 0 failing", "PASS, FAILURES = 0", "PASS, FAILING: 0"):
             self.assertEqual("passed", pr_body.outcome(said), said)
         for said in ("12 PASSED, 1 FAILED", "4 PASS / 1 unrelated FAIL", "10 PASSED, 0 FAILED, FAIL on retry",
                      "PASS on 1.0, 2.0 FAILED", "PASS on Java 25.0 FAILED", "PASS: case 0 FAILED", "PASS, retry 0 FAILED",
                      "PASS, 2 FAILURES", "PASS, 3 failures", "PASS, 1 FAILURE", "PASS, 2 FAILS",
-                     "PASS, 1 failing", "PASS, FAILED: 0.5", "PASS, FAILED: 01"):
+                     "PASS, 1 failing", "PASS, FAILED: 0.5", "PASS, FAILED: 01", "PASS, FAILING: 3", "PASS, FAILING"):
             self.assertEqual("failed", pr_body.outcome(said), said)
 
     def test_a_heading_that_only_starts_with_the_name_is_another_section(self):
         body = "## Requirements met\nsummary\n\n## Requirements\n| ID | Result |\n|---|---|\n| QF-1 | PASS |\n\n## Staging verification: PASS\nok"
         self.assertEqual(["QF-1"], [case.name for case in pr_body.cases(body, "Requirements")])
         self.assertIn("ok", pr_body.section(body, "Staging verification"))
+
+    def test_e_g_and_i_e_are_plain_words(self):
+        import reviews
+        for words in ("It covers every case, e.g. an empty quote.", "Only one, i.e. the last.", "Made in the U.S. and sold here."):
+            self.assertIsNone(reviews.CODE.search(words), words)
+        for code in ("page.py changed", "ai_checks.main returns", "`x`", "files changed"):
+            self.assertIsNotNone(reviews.CODE.search(code), code)
 
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
