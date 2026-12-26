@@ -1,57 +1,99 @@
 openapi: 3.0.3
 info:
   title: Together API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     The HTTP API of Together, a couples app. Two partners keep one shared record; every entry is
     encrypted on the phones, so the API stores and relays ciphertext only.
 
     **Quickstart.** Send a bearer token from the identity provider with every `/v1` request.
 
-    1. Each person saves a profile with `PUT /v1/me`: a display name and their public key. Every
-       other `/v1` call except `DELETE /v1/me` answers `403` `api.profile.required` until then.
-    2. One person creates an invite with `POST /v1/invites` and shares the code.
-    3. The partner previews it with `GET /v1/invites/{code}`, which gives the inviter's name and
-       public key. Their phone makes a random couple key, seals it to both public keys, and sends
-       `PATCH /v1/invites/{code}` with the two public keys and the two sealed keys.
-    4. Both phones read `GET /v1/me` for the couple's id and their own wrapped key. Acceptance
-       answers `204` with no body, and the inviter is not told, so the inviter's phone reads
-       `GET /v1/me` until the couple appears.
+    1. Each person saves a profile with `PUT /v1/me`: a display name, their public key and the
+       version of the consent text they agreed to. Every other `/v1` call except `DELETE /v1/me`
+       answers `403` `api.profile.required` until then.
+    2. One person creates an invite with `POST /v1/invites` and shares the code as a link, a QR code
+       or the 6 characters alone. The link and the QR code also carry the inviter's key fingerprint.
+    3. The partner previews it with `POST /v1/invite-previews`, which gives the inviter's name and
+       public key. Their phone checks that key against the fingerprint, makes a random couple key,
+       seals it to both public keys, and sends `POST /v1/couples` with the code, the two public keys
+       and the two sealed keys. The inviter gets a push when this succeeds.
+    4. Both phones read `GET /v1/me` for the couple's id and their own wrapped key.
     5. Each phone posts encrypted events with `POST /v1/couples/{coupleId}/events` and reads new
        ones with `GET /v1/couples/{coupleId}/events?cursor=…`, passing the last `cursor` it got.
 
     **Terms.**
     - A *couple* is two people linked by an accepted invite. A linked couple can take new events;
-      an unlinked one is a read-only copy both former members keep.
+      an unlinked one is a read-only copy both former members keep for 30 days, after which the
+      API deletes it and only the phones' own copies remain.
     - A *member id* names a person's place in one couple. It stays on their events after they
       delete their account.
-    - An *event* is one encrypted entry. Phones make its id, so a retried post is safe.
+    - An *event* is one encrypted entry. Phones make its id, so a retried post is safe. Its author
+      may delete it; the API then appends a *deletion marker*, an event with no ciphertext whose
+      `deletedEventId` names the deleted one, and phones drop the deleted event when they read it.
     - A *wrapped key* is the couple's symmetric key, sealed to one member's public key.
     - To *seal* a key is to encrypt it with a libsodium sealed box (`crypto_box_seal`) to an X25519
       public key, so only the holder of the matching private key can open it.
+    - A *key fingerprint* is the first 16 bytes of the BLAKE2b-256 hash (`crypto_generichash`) of a
+      32-byte public key, in unpadded base64url. The invite link and QR code carry the inviter's.
+    - An *installation id* is a UUID the app makes once per install. Push tokens are stored under it.
+
+    **Ciphertext.** Phones encrypt each event with XChaCha20-Poly1305 under the couple key. The
+    associated data is the couple id, the event id and the author's member id, each as 16 bytes, so
+    the API can't move an event or change its author without the phones noticing. Before
+    encryption the plaintext is padded to the next of 256 bytes, 1 KiB, 4 KiB, or a multiple of
+    16 KiB, so the stored size hides how long an entry is.
 
     **Binary values** (public keys, wrapped keys, ciphertext) are base64 per RFC 4648 §4: the
     standard alphabet, `=` padding required, padding bits zero, no whitespace. Each limit applies to
     the decoded bytes.
 
+    **Secrets stay out of URLs.** Invite codes and push tokens travel only in request bodies.
+
+    **Every `/v1` answer** carries `Cache-Control: no-store`.
+
     **Errors** are `application/problem+json` (RFC 9457) with a `code` member, except the `401`,
-    which is the token library's own answer: `WWW-Authenticate: Bearer` and no body. A `/v1` path the
-    API doesn't have gets `404` `api.request.notFound`, and a method a path doesn't take gets `405`
-    `api.request.method`, both after the token check. Request
-    headers over 32 KB or a request line over 4 KB get the web server's own `400` with no body.
+    which is the token library's own answer: `WWW-Authenticate: Bearer` and no body. A problem's
+    `type` is `about:blank` and `code` says what went wrong. A `/v1` path the API doesn't have gets
+    `404` `api.request.notFound`, and a method a path doesn't take gets `405`
+    `api.request.method`, both after the token check. Request headers over 32 KB or a request line
+    over 4 KB get the web server's own `400` with no body. Every `429` and `503` carries
+    `Retry-After` in seconds.
+
+    **Limits.** Each caller may make 120 `/v1` requests a minute on each instance (a setting);
+    more get `429` `api.rate.limited`.
+
+    **Client versions.** The app sends `Together-Client: ios/<version>` or
+    `Together-Client: android/<version>`. A version below the platform's minimum, or a malformed
+    header, gets `400` `api.client.unsupported`, and the app asks the person to update. A version
+    the API plans to stop serving gets `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers on
+    every answer, at least 90 days before the sunset date. Requests without the header are served.
 
     **Order.** When a request fails more than one check, the answer is for the first of: `401`,
-    `404` unknown path, `405`, `415`, `413`, `400` (`api.request.invalid` before field codes),
-    `503` `api.unavailable`, `403`, a retry of your own acceptance (`204`), `429` invite attempts,
-    `404` (a couple id that is not a UUID is answered here), `410`, an event replay (`200`),
-    `429` event rate, `422`, `409`. A token whose key id is unknown while the provider's key set
-    can't be fetched gets `503` `api.auth.unavailable` in place of its `401`.
+    `429` `api.rate.limited`, `404` unknown path, `405`, `415`, `413`, `400`
+    (`api.client.unsupported`, then `api.request.invalid`, then field codes), `503`
+    `api.unavailable`, `403`, a retry of your own acceptance (`201`), `429` invite attempts, `404`
+    (a couple id that is not a UUID is answered here), `410`, an event replay (`200`), `429` event
+    rate, `422`, `409`. A token whose key id is unknown while the provider's key set can't be
+    fetched gets `503` `api.auth.unavailable` in place of its `401`.
+servers:
+  - url: https://together.example
+    description: Placeholder; the host is chosen at release.
+tags:
+  - name: probes
+    description: Health checks for the orchestrator. No token.
+  - name: profile
+    description: Your profile, consent and push tokens.
+  - name: linking
+    description: Invites, previews and couples.
+  - name: events
+    description: The couple's encrypted entries.
 security:
   - bearer: []
 paths:
   /livez:
     get:
       operationId: live
+      tags: [probes]
       summary: Liveness probe
       security: []
       responses:
@@ -61,28 +103,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+              example:
+                status: UP
   /readyz:
     get:
       operationId: ready
+      tags: [probes]
       summary: Readiness probe
       security: []
       responses:
         '200':
-          description: The database answers.
+          description: The database answers and the API is not shutting down.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+              example:
+                status: UP
         '503':
-          description: The database does not answer.
+          description: The database does not answer, or shutdown has started.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+              example:
+                status: DOWN
   /v1/me:
     get:
       operationId: getProfile
+      tags: [profile]
       summary: Read your profile and couples
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       responses:
         '200':
           description: Your profile, with every couple you belong to, linked or unlinked.
@@ -90,38 +142,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Profile'
+              example:
+                displayName: Sam
+                publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+                couples:
+                  - id: 8f0c2c56-6a0e-4b8e-9d4c-2b1e2f3a4b5c
+                    status: linked
+                    memberId: 11111111-1111-4111-8111-111111111111
+                    wrappedKey: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
+                    partner:
+                      memberId: 22222222-2222-4222-8222-222222222222
+                      displayName: Alex
+                      publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        '400':
+          $ref: '#/components/responses/ClientUnsupported'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/ProfileRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
     put:
       operationId: saveProfile
+      tags: [profile]
       summary: Save your profile
       description: |
-        Creates or replaces your profile. Parallel first saves all answer `204` and leave one
-        profile. The display name is trimmed of Unicode whitespace at both ends; its length counts
-        code points after trimming, so the limit is checked by the API, not by `maxLength`.
+        Creates or replaces your profile. The first save answers `201`; later saves answer `204`.
+        Parallel first saves leave one profile, and exactly one of them answers `201`. The display
+        name is trimmed of Unicode whitespace at both ends; its length counts code points after
+        trimming, so the limit is checked by the API, not by `maxLength`. The API stores the consent
+        version with the time of the save.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/ProfileSave'
+            example:
+              isAdult: true
+              consentVersion: '2026-12-26'
+              displayName: Sam
+              publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       responses:
+        '201':
+          description: Created.
+          headers:
+            Location:
+              description: '`/v1/me`'
+              schema:
+                type: string
         '204':
-          description: Saved.
+          description: Saved over your earlier profile.
         '400':
           description: |
-            `api.request.invalid` (not JSON, a repeated or unknown field, `null`, a wrong JSON type,
-            `isAdult` missing), then `api.profile.publicKey` (missing, not base64, not 32 bytes),
-            then `api.profile.displayName` (missing, blank, over 50 code points after trimming,
-            U+0000 or an unpaired surrogate).
+            `api.client.unsupported`, then `api.request.invalid` (not JSON, a repeated or unknown
+            field, `null`, a wrong JSON type, `isAdult` missing, `consentVersion` missing, empty,
+            over 64 characters or with a character outside `A-Z a-z 0-9 . _ -`), then
+            `api.profile.publicKey` (missing, not base64, not 32 bytes), then
+            `api.profile.displayName` (missing, blank, over 50 code points after trimming, U+0000
+            or an unpaired surrogate).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: api.profile.displayName
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
@@ -140,45 +232,75 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
     delete:
       operationId: deleteAccount
+      tags: [profile]
       summary: Delete your account
       description: |
         Deletes your profile, public key, push tokens and invites, and takes your identity and
         wrapped key off each membership. A linked couple is unlinked and your partner gets a push.
         A couple with no member left is deleted with its events. Without a profile this answers
-        `204` and changes nothing.
+        `204` and changes nothing. The app offers this inside the app; a web page offers it too.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       responses:
         '204':
           description: Deleted.
+        '400':
+          $ref: '#/components/responses/ClientUnsupported'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
-  /v1/me/push-tokens:
+  /v1/me/push-tokens/{installationId}:
+    parameters:
+      - $ref: '#/components/parameters/InstallationId'
     put:
       operationId: registerPushToken
-      summary: Register a push token
+      tags: [profile]
+      summary: Register this install's push token
       description: |
-        Stores the token for you, moving it from anyone who held it. You keep your 10 most
-        recently registered tokens (a per-environment setting); older ones are dropped.
+        Stores the token under this installation id for you, moving the installation id from anyone
+        who held it and deleting any other installation that holds the same token. You keep your 10
+        most recently registered installations (a per-environment setting); older ones are dropped.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PushTokenRegistration'
+            example:
+              token: abc:DEF_123-x
+              platform: ios
       responses:
+        '201':
+          description: Registered a new installation for you.
+          headers:
+            Location:
+              description: '`/v1/me/push-tokens/{installationId}`'
+              schema:
+                type: string
         '204':
-          description: Registered.
+          description: Replaced the token of an installation you already held.
         '400':
-          description: '`api.request.invalid`, then `api.pushToken.invalid` (token or platform missing or malformed).'
+          description: '`api.client.unsupported`, then `api.request.invalid`, then `api.pushToken.invalid` (installation id not a UUID, token or platform missing or malformed).'
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: api.pushToken.invalid
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -187,45 +309,53 @@ paths:
           $ref: '#/components/responses/TooLarge'
         '415':
           $ref: '#/components/responses/MediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
-  /v1/me/push-tokens/{token}:
     delete:
       operationId: deletePushToken
-      summary: Delete one of your push tokens
-      description: The app calls this on sign-out. A token you don't hold, well-formed or not, also gets `204` and changes nothing.
+      tags: [profile]
+      summary: Delete this install's push token
+      description: The app calls this on sign-out. An installation id you don't hold, a UUID or not, also gets `204` and changes nothing.
       parameters:
-        - name: token
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/TogetherClient'
       responses:
         '204':
           description: Deleted, or not yours.
+        '400':
+          $ref: '#/components/responses/ClientUnsupported'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/ProfileRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/invites:
     post:
       operationId: createInvite
+      tags: [linking]
       summary: Create an invite
-      description: Ends your other open invites. The code is shown once; the API stores only its HMAC.
+      description: |
+        Ends your other open invites. The code is shown once; the API stores only its HMAC. The app
+        shares it as a link and a QR code that also carry your key fingerprint, and as the 6
+        characters alone.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       responses:
         '201':
-          description: Created.
-          headers:
-            Location:
-              description: '`/v1/invites/{code}`'
-              schema:
-                type: string
+          description: Created. No `Location`, since the code must not appear in a URL.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/InviteCreated'
+              example:
+                code: 7K3M9Q
+                expiresAt: '2026-12-28T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/ClientUnsupported'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -236,15 +366,29 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
-  /v1/invites/{code}:
-    parameters:
-      - $ref: '#/components/parameters/InviteCode'
-    get:
+  /v1/invite-previews:
+    post:
       operationId: previewInvite
+      tags: [linking]
       summary: Preview an open invite
-      description: Shows who invited you. Anyone with a profile may preview, linked or not, their own invite or not.
+      description: |
+        Shows who invited you. Anyone with a profile may preview, linked or not, their own invite or
+        not. The phone checks the returned public key against the fingerprint in the link or QR code
+        before it wraps the couple key, and stops if they differ.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitePreviewRequest'
+            example:
+              code: 7K3M9Q
       responses:
         '200':
           description: The inviter.
@@ -252,6 +396,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvitePreview'
+              example:
+                displayName: Alex
+                publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        '400':
+          description: '`api.client.unsupported`, then `api.request.invalid` (including a missing `code`).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -260,34 +413,54 @@ paths:
           $ref: '#/components/responses/InviteNotFound'
         '410':
           $ref: '#/components/responses/InviteGone'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
         '429':
           $ref: '#/components/responses/TooManyAttempts'
         '503':
           $ref: '#/components/responses/Unavailable'
-    patch:
+  /v1/couples:
+    post:
       operationId: acceptInvite
-      summary: Accept an invite
+      tags: [linking]
+      summary: Accept an invite, creating a couple
       description: |
-        Links you and the inviter as a new couple and stores the couple key wrapped to each of you.
-        The two public keys must be the ones saved now. Retrying an acceptance whose `204` was lost
-        answers `204` again while that couple is still linked, even past the attempt limit or the
-        expiry, and changes nothing; read your wrapped key from `GET /v1/me`. After an unlink the
-        retry gets `410` `api.invite.gone`. Both hold for 7 days after the acceptance; after that
-        the API forgets the code, and it gets `404` `api.invite.notFound` like an unknown one.
+        Links you and the inviter as a new couple, stores the couple key wrapped to each of you, and
+        pushes the inviter. The two public keys must be the ones saved now. Retrying an acceptance
+        whose `201` was lost answers `201` again with the same `Location` while that couple is still
+        linked, even past the attempt limit or the expiry, and changes nothing; read your wrapped key
+        from `GET /v1/me`. After an unlink the retry gets `410` `api.invite.gone`. Both hold for 7
+        days after the acceptance; after that the API forgets the code, and it gets `404`
+        `api.invite.notFound` like an unknown one.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
         content:
-          application/merge-patch+json:
+          application/json:
             schema:
               $ref: '#/components/schemas/InviteAcceptance'
+            example:
+              inviteCode: 7K3M9Q
+              inviterPublicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+              inviterWrappedKey: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
+              acceptorPublicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+              acceptorWrappedKey: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
       responses:
-        '204':
-          description: Linked.
+        '201':
+          description: Linked. No body; read the couple from `GET /v1/me`.
+          headers:
+            Location:
+              description: '`/v1/couples/{coupleId}`'
+              schema:
+                type: string
         '400':
           description: |
-            `api.request.invalid` (including a `status` other than `accepted`), then
-            `api.invite.wrappedKeys` (a wrapped key missing, not base64 or outside 32 to 256 bytes,
-            or a public key missing, not base64 or not 32 bytes).
+            `api.client.unsupported`, then `api.request.invalid` (including a missing `inviteCode`),
+            then `api.invite.wrappedKeys` (a wrapped key missing, not base64 or outside 32 to 256
+            bytes, or a public key missing, not base64 or not 32 bytes).
           content:
             application/problem+json:
               schema:
@@ -306,6 +479,11 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: api.invite.keyChanged
         '410':
           $ref: '#/components/responses/InviteGone'
         '413':
@@ -321,14 +499,22 @@ paths:
       - $ref: '#/components/parameters/CoupleId'
     patch:
       operationId: unlinkCouple
+      tags: [linking]
       summary: Unlink a couple
-      description: Either member may unlink alone. Both keep read access; the partner gets a push.
+      description: |
+        Either member may unlink alone. Both keep read access for 30 days (a setting); then the API
+        deletes the couple and its events, and only the phones' copies remain. The partner gets a
+        push.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
         content:
           application/merge-patch+json:
             schema:
               $ref: '#/components/schemas/CoupleUnlink'
+            example:
+              status: unlinked
       responses:
         '204':
           description: Unlinked.
@@ -346,6 +532,8 @@ paths:
           $ref: '#/components/responses/TooLarge'
         '415':
           $ref: '#/components/responses/MediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/couples/{coupleId}/events:
@@ -353,9 +541,13 @@ paths:
       - $ref: '#/components/parameters/CoupleId'
     get:
       operationId: listEvents
+      tags: [events]
       summary: Read events after a cursor
-      description: Current and former members may read. Events come in sequence order, at most 100 a page.
+      description: |
+        Current and former members may read. Events come in sequence order, at most `limit` a page
+        (100 when absent), and a page stops growing once its JSON passes 1 MiB, with `hasMore` true.
       parameters:
+        - $ref: '#/components/parameters/TogetherClient'
         - name: cursor
           in: query
           required: false
@@ -363,6 +555,14 @@ paths:
           schema:
             type: string
             pattern: '^[0-9]+$'
+        - name: limit
+          in: query
+          required: false
+          description: The most events to return, 1 to 100; absent means 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         '200':
           description: A page of events.
@@ -370,8 +570,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventPage'
+              example:
+                events:
+                  - eventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    sequence: 7
+                    authorMemberId: 11111111-1111-4111-8111-111111111111
+                    createdAt: '2026-12-26T13:00:00.123Z'
+                    ciphertext: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
+                    deletedEventId: null
+                  - eventId: 5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e
+                    sequence: 8
+                    authorMemberId: 11111111-1111-4111-8111-111111111111
+                    createdAt: '2026-12-26T13:05:00.000Z'
+                    ciphertext: null
+                    deletedEventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                hasMore: false
+                cursor: 8
         '400':
-          description: '`api.cursor.invalid`: not digits only, empty, or over 9223372036854775807.'
+          description: '`api.client.unsupported`, then `api.cursor.invalid` (not digits only, empty, or over 9223372036854775807), then `api.limit.invalid` (not digits only, empty, or outside 1 to 100).'
           content:
             application/problem+json:
               schema:
@@ -382,21 +598,30 @@ paths:
           $ref: '#/components/responses/ProfileRequired'
         '404':
           $ref: '#/components/responses/CoupleNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
     post:
       operationId: postEvent
+      tags: [events]
       summary: Post an event
       description: |
         Stores the ciphertext with the next sequence number and pushes the partner. Posting an
         event id the couple already has, with the same ciphertext, returns the stored event with
-        `200`, from either current or former member, even after an unlink.
+        `200`, from either current or former member, even after an unlink. Posting the id of a
+        deleted event gets `410` `api.event.deleted`.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/EventPost'
+            example:
+              eventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+              ciphertext: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
       responses:
         '200':
           description: A replay; the stored event, unchanged.
@@ -410,10 +635,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+              example:
+                eventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                sequence: 7
+                authorMemberId: 11111111-1111-4111-8111-111111111111
+                createdAt: '2026-12-26T13:00:00.123Z'
+                ciphertext: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=
+                deletedEventId: null
         '400':
           description: |
-            `api.request.invalid`, then `api.event.id` (missing, or not a canonical 8-4-4-4-12 UUID),
-            then `api.event.size` (empty, or over 65,536 bytes), then `api.event.encoding` (not base64).
+            `api.client.unsupported`, then `api.request.invalid`, then `api.event.id` (missing, or not
+            a canonical 8-4-4-4-12 UUID), then `api.event.size` (empty, or over 65,536 bytes), then
+            `api.event.encoding` (not base64).
           content:
             application/problem+json:
               schema:
@@ -426,6 +659,12 @@ paths:
           $ref: '#/components/responses/CoupleNotFound'
         '409':
           $ref: '#/components/responses/CoupleReadOnly'
+        '410':
+          description: '`api.event.deleted`: its author deleted the event with this id, so it can''t be posted again.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '413':
           $ref: '#/components/responses/TooLarge'
         '415':
@@ -437,10 +676,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '429':
-          description: '`api.event.rateLimited`: you stored 60 events (a per-environment setting) in the last 60 seconds.'
+          description: |
+            `api.event.rateLimited`: you stored 60 events (a per-environment setting) in the last 60
+            seconds; or `api.rate.limited`: over your request limit.
           headers:
             Retry-After:
-              description: Seconds, rounded up, until the oldest of them leaves the window; at least 1.
+              description: Seconds, rounded up, until the window frees; at least 1.
               schema:
                 type: integer
                 minimum: 1
@@ -448,6 +689,52 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Too Many Requests
+                status: 429
+                code: api.event.rateLimited
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/couples/{coupleId}/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/CoupleId'
+      - name: eventId
+        in: path
+        required: true
+        description: Not a UUID, or an event that is not yours to delete, answers `404` `api.event.notFound`.
+        schema:
+          type: string
+    delete:
+      operationId: deleteEvent
+      tags: [events]
+      summary: Delete one of your own events
+      description: |
+        Only the event's author may delete it, while the couple is linked or unlinked. The API
+        deletes its ciphertext and appends a deletion marker with the next sequence number, so both
+        phones drop the event on their next read. No push is sent. Deleting it again answers `204`
+        and appends nothing.
+      parameters:
+        - $ref: '#/components/parameters/TogetherClient'
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/ClientUnsupported'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          description: |
+            `api.couple.notFound` (not a couple you belong or belonged to), then
+            `api.event.notFound` (no such event, a deletion marker, or an event your partner wrote).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
 components:
@@ -467,13 +754,29 @@ components:
       description: Not a UUID, or a couple you never belonged to, answers `404` `api.couple.notFound`.
       schema:
         type: string
-    InviteCode:
-      name: code
+    InstallationId:
+      name: installationId
       in: path
       required: true
-      description: Six Crockford base32 characters, read without regard to case, spaces or hyphens; `I` and `L` read as `1`, `O` as `0`.
+      description: A UUID the app makes once per install, in the canonical 8-4-4-4-12 form.
       schema:
         type: string
+        format: uuid
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    TogetherClient:
+      name: Together-Client
+      in: header
+      required: false
+      description: The app and its version, such as `ios/1.4.2`. Below the platform's minimum, or malformed, gets `400` `api.client.unsupported`.
+      schema:
+        type: string
+        pattern: '^(ios|android)/[0-9]+(\.[0-9]+){0,2}$'
+  headers:
+    RetryAfter:
+      description: Seconds until a retry may succeed; at least 1.
+      schema:
+        type: integer
+        minimum: 1
   responses:
     Unauthorized:
       description: The token library's own answer, with no body.
@@ -483,11 +786,22 @@ components:
             type: string
             example: Bearer
     Invalid:
-      description: '`api.request.invalid`: not JSON, a repeated or unknown field, `null`, a wrong JSON type, or a value the endpoint does not allow.'
+      description: '`api.client.unsupported`, or `api.request.invalid`: not JSON, a repeated or unknown field, `null`, a wrong JSON type, or a value the endpoint does not allow.'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ClientUnsupported:
+      description: '`api.client.unsupported`: update the app.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            code: api.client.unsupported
     ProfileRequired:
       description: '`api.profile.required`: save a profile first.'
       content:
@@ -506,12 +820,29 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    Unavailable:
-      description: '`api.unavailable` (the database does not answer) or `api.auth.unavailable` (the provider''s key set can''t be fetched). Retry later.'
+    RateLimited:
+      description: '`api.rate.limited`: more than 120 requests (a setting) in the last minute.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: '`api.unavailable` (the database does not answer) or `api.auth.unavailable` (the provider''s key set can''t be fetched). Retry after `Retry-After` seconds.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: api.unavailable
     InviteNotFound:
       description: '`api.invite.notFound`: no such code, a malformed code, or the inviter deleted their account. Counts toward the attempt limit.'
       content:
@@ -524,8 +855,16 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Gone
+            status: 410
+            code: api.invite.gone
     TooManyAttempts:
-      description: '`api.invite.tooManyAttempts`: 5 `404` or `410` answers to previews or acceptances in the last 60 minutes.'
+      description: '`api.invite.tooManyAttempts`: 5 `404` or `410` answers to previews or acceptances in the last 60 minutes; or `api.rate.limited`.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
       content:
         application/problem+json:
           schema:
@@ -562,11 +901,15 @@ components:
     ProfileSave:
       type: object
       additionalProperties: false
-      required: [isAdult, displayName, publicKey]
+      required: [isAdult, consentVersion, displayName, publicKey]
       properties:
         isAdult:
           type: boolean
           description: Must be true.
+        consentVersion:
+          type: string
+          description: The version of the consent text the person agreed to, such as `2026-12-26`.
+          pattern: '^[A-Za-z0-9._-]{1,64}$'
         displayName:
           type: string
           description: 1 to 50 code points after trimming; shown to a person you invite.
@@ -583,6 +926,8 @@ components:
           $ref: '#/components/schemas/PublicKey'
         couples:
           type: array
+          description: At most one linked couple, and the unlinked ones not yet deleted.
+          maxItems: 1000
           items:
             $ref: '#/components/schemas/Couple'
     Couple:
@@ -619,9 +964,10 @@ components:
           nullable: true
           description: Null when the partner deleted their account.
         publicKey:
-          type: string
+          allOf:
+            - $ref: '#/components/schemas/PublicKey'
           nullable: true
-          description: The partner's public key in base64; null when they deleted their account.
+          description: The partner's public key; null when they deleted their account.
     PushTokenRegistration:
       type: object
       additionalProperties: false
@@ -647,6 +993,16 @@ components:
           type: string
           format: date-time
           description: 48 hours after creation.
+    InviteCode:
+      description: Six Crockford base32 characters, read without regard to case, spaces or hyphens; `I` and `L` read as `1`, `O` as `0`.
+      type: string
+    InvitePreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          $ref: '#/components/schemas/InviteCode'
     InvitePreview:
       type: object
       additionalProperties: false
@@ -659,10 +1015,10 @@ components:
     InviteAcceptance:
       type: object
       additionalProperties: false
-      required: [status, inviterPublicKey, inviterWrappedKey, acceptorPublicKey, acceptorWrappedKey]
+      required: [inviteCode, inviterPublicKey, inviterWrappedKey, acceptorPublicKey, acceptorWrappedKey]
       properties:
-        status:
-          $ref: '#/components/schemas/InviteStatus'
+        inviteCode:
+          $ref: '#/components/schemas/InviteCode'
         inviterPublicKey:
           $ref: '#/components/schemas/PublicKey'
         inviterWrappedKey:
@@ -671,9 +1027,6 @@ components:
           $ref: '#/components/schemas/PublicKey'
         acceptorWrappedKey:
           $ref: '#/components/schemas/WrappedKey'
-    InviteStatus:
-      type: string
-      enum: [accepted]
     CoupleUnlink:
       type: object
       additionalProperties: false
@@ -701,7 +1054,7 @@ components:
     Event:
       type: object
       additionalProperties: false
-      required: [eventId, sequence, authorMemberId, createdAt, ciphertext]
+      required: [eventId, sequence, authorMemberId, createdAt, ciphertext, deletedEventId]
       properties:
         eventId:
           type: string
@@ -719,6 +1072,13 @@ components:
           description: When the API stored it, RFC 3339 in UTC.
         ciphertext:
           type: string
+          nullable: true
+          description: Null on a deletion marker.
+        deletedEventId:
+          type: string
+          format: uuid
+          nullable: true
+          description: On a deletion marker, the id of the event its author deleted; null otherwise.
     EventPage:
       type: object
       additionalProperties: false
@@ -742,12 +1102,18 @@ components:
       properties:
         type:
           type: string
+          format: uri-reference
+          description: Always `about:blank`; `code` says what went wrong.
         title:
           type: string
         status:
           type: integer
         detail:
           type: string
+        instance:
+          type: string
+          format: uri-reference
+          description: The request path, with no query string.
         code:
           type: string
           description: The error code, such as `api.invite.gone`, that the app acts on.
