@@ -56,6 +56,17 @@ class Fixes(unittest.TestCase):
             other = body.replace("```bash", fence, 1).replace("```\n| Case", close + "\n| Case", 1)
             self.assertIn("| refund | FAIL |", pr_body.section(other, "Staging verification"), fence)
 
+    def test_a_block_can_show_another_block(self):
+        import evidence
+        for outer in ("````", "~~~"):
+            body = f"## Staging verification\n{outer}markdown\nExample:\n```\n## Next\n```\n{outer}\n| Case | Result |\n|---|---|\n| refund | FAIL |\n\n## Next\nx"
+            self.assertIn("| refund | FAIL |", pr_body.section(body, "Staging verification"), outer)
+        self.assertNotIn("## Next", pr_body.section("## A\n```\n~~~\n## Next\n```\nend\n## Next\n", "A").split("end")[1])
+        shown = evidence.show("before\n````\n```\ninner\n```\n````\nafter", [])
+        self.assertEqual(1, shown.count("<pre>"))
+        self.assertIn("inner", shown.split("<pre>")[1])
+        self.assertIn("after", shown.split("</pre>")[1])
+
     def test_with_review_skipped_every_other_skip_needs_the_user(self):
         body = f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Not used: hotfix (user OK 2026-12-26) |\n| test | w | Not used: later |"
         config, rules = ai_checks.load_rules()

@@ -12,8 +12,9 @@ ID = r"[A-Z][A-Z\d]*(?:-[A-Z\d]+)*-\d+[a-z]?"
 MARKS = r"[\s\[\]*_`()]*"
 # One ID and nothing else, so no way to write a list or a range is read as one. "QF-2-4" is a range: a middle part has a letter or is a year.
 ONE_ID = re.compile(rf"{MARKS}([A-Z][A-Z\d]*(?:-(?:20\d\d|\d*[A-Z][A-Z\d]*))*-\d+[a-z]?){MARKS}")
-# A code block opens with three or more backticks or tildes, maybe a space, then its language.
-FENCE = re.compile(r"^(?:`{3,}|~{3,})[ \t]*(\w*)[^\n]*\n(.*?)^(?:`{3,}|~{3,})[ \t]*$", re.M | re.S)
+# A code block opens with three or more backticks or tildes, maybe a space, then its language, and closes only with
+# the same character at least as many times, so a block can show another. Groups: fence, its character, language, code.
+FENCE = re.compile(r"^((`|~)\2{2,})[ \t]*(\w*)[^\n]*\n(.*?)^\1\2*[ \t]*$", re.M | re.S)
 PASSED = re.compile(r"\W*(?:\d+ (?:tests? |cases? )?)?(PASS|PASSED|APPROVE)\b", re.I)
 # Any case, where it opens the result. After a pass only a count or a capital: "PASS, fails without the fix" is a pass.
 FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URE)?\b)|.*(?:\bFAIL(?:ED|S|URE)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?failed\b))", re.S)
