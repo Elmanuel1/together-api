@@ -29,7 +29,7 @@
 | 8f | Apple privacy details | The App Store label covers data the app and its third-party code collect, including identifiers (User ID, Device ID), "Sensitive Info" and "Other User Content"; data used for no tracking or advertising may still need declaring | https://developer.apple.com/app-store/app-privacy-details/, read 2026-12-26 | ✅ VERIFIED → C91, STO-003 |
 | 15a | Messaging-app deletion pattern | The recipient keeps their copy | not read: whatsapp.com and signal.org are blocked here | 🟡 ACCEPTED-RISK; it only frames the Account deletion practice line, which C2 and C113 depart from |
 
-Accepted risks: 9 rows. The five [search] rows (9a to 9d, 10b) are re-read before store submission (plan task R1); 17b is read with the DPIA, before testers; 12b and 16u reopen on their own triggers; 15a needs no re-read because C2 and C113 do not rely on it.
+Accepted risks: 11 rows. The five [search] rows (9a to 9d, 10b) are re-read before store submission (plan task R1); 18a and 18b are re-read on the chosen provider's own pages when the host is chosen (C13); 17b is read with the DPIA, before testers; 12b and 16u reopen on their own triggers; 15a needs no re-read because C2 and C113 do not rely on it.
 
 ## Rows added with D12 (own API), to be read before PR 1
 
@@ -63,3 +63,5 @@ Accepted risks: 9 rows. The five [search] rows (9a to 9d, 10b) are re-read befor
 |---|---|---|---|---|
 | 17a | `Deprecation` header (RFC 9745) and `Sunset` (RFC 8594) | `Deprecation` is a structured-field date (`@1688169599`); `Sunset` is an HTTP-date and must not be earlier than the deprecation date | https://github.com/ietf-wg-httpapi/deprecation-header (draft-ietf-httpapi-deprecation-header.md, the working copy of RFC 9745), read 2026-12-26; rfc-editor.org is blocked here | ✅ VERIFIED → C96, API-092 |
 | 17b | GDPR Art. 9, 17, 35 | Data about a person's sex life is special category: explicit consent (Art. 9(2)(a)), erasure on request (Art. 17), a DPIA before processing (Art. 35) | not read: eur-lex.europa.eu is blocked here | 🟡 ACCEPTED-RISK: read with the DPIA before testers; C88 and C89 stand on the user's choice to ask consent and delete unlinked couples |
+| 18a | S3-compatible object storage (erasure log, C115) | A GET or LIST started after a successful PUT or DELETE sees it (strong read-after-write consistency); concurrent PUTs to one key are not locked, the latest wins, so each entry gets its own key | https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html [search] | 🟡 ACCEPTED-RISK: the provider is chosen with the host (C13); re-read its own consistency page then |
+| 18b | S3-compatible object storage | `503 SlowDown` and `500` are transient: retry with exponential backoff (the AWS SDKs' standard retry mode does) | https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance-design-patterns.html [search] | 🟡 ACCEPTED-RISK: re-read with the provider's page at host choice |
