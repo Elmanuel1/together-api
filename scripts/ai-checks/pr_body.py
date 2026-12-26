@@ -12,7 +12,9 @@ ID = r"[A-Z][A-Z\d]*(?:-[A-Z\d]+)*-\d+[a-z]?"
 MARKS = r"[\s\[\]*_`()]*"
 # One ID and nothing else, so no way to write a list or a range is read as one. "QF-2-4" is a range: a middle part has a letter or is a year.
 ONE_ID = re.compile(rf"{MARKS}([A-Z][A-Z\d]*(?:-(?:20\d\d|\d*[A-Z][A-Z\d]*))*-\d+[a-z]?){MARKS}")
-FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
+# A code block opens with three or more backticks or tildes, maybe a space, then its language, and closes only with
+# the same character at least as many times, so a block can show another. Groups: fence, its character, language, code.
+FENCE = re.compile(r"^((`|~)\2{2,})[ \t]*(\w*)[^\n]*\n(.*?)^\1\2*[ \t]*$", re.M | re.S)
 PASSED = re.compile(r"\W*(?:\d+ (?:tests? |cases? )?)?(PASS|PASSED|APPROVE)\b", re.I)
 # Any case, where it opens the result. After a pass only a count or a capital: "PASS, fails without the fix" is a pass.
 FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URE)?\b)|.*(?:\bFAIL(?:ED|S|URE)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?failed\b))", re.S)
@@ -33,8 +35,10 @@ def clean(body):
 
 def section(body, name):
     # The heading may carry the verdict itself: "## Staging verification: FAIL".
-    found = re.search(rf"^## {re.escape(name)}\b(.*?)(?=^## |\Z)", body, re.M | re.S)
-    return found[1] if found else ""
+    # A "## " line inside a code block, such as a shell comment, does not end the section.
+    hidden = FENCE.sub(lambda block: re.sub(r"(?m)^#", " ", block[0]), body)
+    found = re.search(rf"^## {re.escape(name)}\b.*?(?=^## |\Z)", hidden, re.M | re.S)
+    return body[found.start() + len(f"## {name}"):found.end()] if found else ""
 
 
 def table(text, columns=()):
@@ -116,3 +120,18 @@ def split(line):
     cells = re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))
     # `review` as a whole cell reads as review; code inside a sentence keeps its marks.
     return [re.sub(r"^`([^`]*)`$", r"\1", cell.strip()).replace("\\|", "|") for cell in cells]
+
+
+
+
+def skill_rows(body):
+    return {row[0].removeprefix("tosspaper:"): row[2] for row in table(section(body, "Skills")) if len(row) >= 3}
+
+
+def review_skipped(rows):
+    return rows.get("review", "").lower().startswith("not used:")
+
+
+def was_reviewed(body, findings):
+    """The change calls for review and the author did not skip it, so every review check needs its result."""
+    return not review_skipped(skill_rows(body)) and any(finding.skill == "review" and finding.verdict != "REVIEW" for finding in findings)

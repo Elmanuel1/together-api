@@ -21,7 +21,7 @@ from pathlib import Path
 import evidence
 import page
 from checks import judge_checks, judge_latest, judge_requirements
-from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table
+from pr_body import EMPTY, REPORTS, USER_OK, cases, clean, heading, section, table, review_skipped, skill_rows, was_reviewed
 from reviews import WHY_COLUMNS, judge_entries, judge_rounds, judge_why
 from rules import Rule, load_rules, triggered  # noqa: F401
 
@@ -38,10 +38,6 @@ class Finding:
     verdict: str             # OK, MISSING, ASK (the user decides) or REVIEW (a reviewer judges the reason)
     detail: str
     why: str = ""            # the reviewer's reason, in plain words
-
-
-def skill_rows(body):
-    return {row[0].removeprefix("tosspaper:"): row[2] for row in table(section(body, "Skills")) if len(row) >= 3}
 
 
 def judge_used(proof, body, reasons):
@@ -68,7 +64,8 @@ def judge_used(proof, body, reasons):
         if gap:
             return "MISSING", gap
         passed = said["verdict"] in ("PASS", "APPROVE") if said else any(case.outcome == "passed" for case in found)
-        if rule.verdict and not passed:
+        # A table of cases where none passed, such as every row NOT TESTED, proves nothing.
+        if (rule.verdict or found) and not passed:
             return "MISSING", f"says used, but ## {rule.section} does not show a pass"
         if rule.rejects and re.search(rule.rejects, evidence.verdicts_only(text, heading(body))):
             return "MISSING", f"says used, but ## {rule.section} has a case that failed or was not verified"
@@ -99,17 +96,18 @@ def why(reasons):
 
 def check(config, rules, title, body, files):
     needed, rows = triggered(config, rules, title, files), skill_rows(body)
-    # Where no review is called for, only the user can judge the reason for a skip.
-    high_stakes = "review" not in needed or any(re.search(config["risky_paths"], f["filename"]) for f in files)
+    # Where no reviewer judges a skip, because no review is called for or it was skipped, only the user can.
+    high_stakes = "review" not in needed or review_skipped(rows) or any(re.search(config["risky_paths"], f["filename"]) for f in files)
     findings = [judge(skill, rows[skill], body, config, reasons, high_stakes) if skill in rows
                 else Finding(skill, "MISSING", f"no row in ## Skills. It covers {why(reasons)}")
                 for skill, reasons in needed.items()]
     # Skills the change does not call for, but the author used.
     findings += [judge(skill, result, body, config, [rule for rule in rules if rule.skill == skill and rule.section], high_stakes) for skill, result in rows.items()
                  if skill not in needed and result.lower().startswith("used:")]
-    # A change with no reviewer rounds has nobody to explain it.
+    # A change with no reviewer rounds has nobody to explain it, and a skipped review only shows its reason.
     if "review" in needed:
-        findings = [explain(finding, section(body, "Reviews")) for finding in findings]
+        reviewed = was_reviewed(body, findings)
+        findings = [explain(finding, section(body, "Reviews")) if reviewed or finding.skill == "review" else finding for finding in findings]
     return needed, findings
 
 
@@ -158,7 +156,7 @@ def main(event_path, files_path, html_path, artifact_path):
     config, rules = load_rules()
     body = clean(pull_request["body"])
     needed, findings = check(config, rules, pull_request["title"], body, files)
-    reviewed = any(finding.skill == "review" and finding.verdict != "REVIEW" for finding in findings)
+    reviewed = was_reviewed(body, findings)
     proofs = {rule.evidence for rule in rules if rule.evidence and rule.skill in {finding.skill for finding in findings}}
     checks = [*judge_checks(config, files, body, reviewed), *judge_requirements(config, files, body, proofs), *(judge_latest(body, pull_request["head"]["sha"]) if reviewed else [])]
     text = report(needed, findings, checks, body)

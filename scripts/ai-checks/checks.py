@@ -93,7 +93,11 @@ def judge_requirements(config, files, body, proofs):
     """What the change must do, and the proof of it. Skipping a skill, such as the deploy, does not skip this."""
     if not needs_requirement(config, files, proofs):
         return []
-    passed = [case for case in cases(body, "Requirements") if case.outcome == "passed"]
+    found = cases(body, "Requirements")
+    failed = [case.name for case in found if case.outcome in ("failed", "unclear")]
+    if failed:
+        return [Check(REQUIREMENTS, "MISSING", f"these do not read as passed: {', '.join(failed)}. A result opens with PASS, FAIL or NOT IN SCOPE")]
+    passed = [case for case in found if case.outcome == "passed"]
     unread = [f'"{case.name}"' for case in passed if not requirement(case.record)]
     if unread:
         return [Check(REQUIREMENTS, "MISSING", f"give each row the ID of one requirement and nothing else, or put the words after a colon, such as \"QF-1: the quote locks\". Now: {', '.join(unread)}")]

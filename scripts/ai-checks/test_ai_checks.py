@@ -20,7 +20,7 @@ RULES = [
 
 
 def changed(name, patch="+x", status="modified", changes=1):
-    return {"filename": name, "status": status, "patch": patch, "changes": changes}
+    return {"filename": name, "status": status, "patch": patch, "changes": changes, "additions": changes, "deletions": 0}
 
 
 def verdicts(files, *rows, body="", title="fix: x"):

@@ -18,7 +18,7 @@ class Kinds(unittest.TestCase):
             "only a spec": [".specs/x/requirements.md", "specs/openapi.yaml"],
             "only a migration": ["src/main/resources/db/migration/V1__a.sql"],
             "only a feature": ["src/main/kotlin/app/A.kt", "shared/build.gradle.kts", "Dockerfile", "build.gradle.kts", "gradle/libs.versions.toml", "gradle.properties", "gradle.lockfile", "scripts/a.py"],
-            "no spec and no feature": [".github/workflows/a.yml", "scripts/ai-checks/rules.toml", "src/test/kotlin/ATest.kt", "shared/src/commonTest/kotlin/ATest.kt", "docs/a.md", "README.md", "specs/a.md", "a.csv", "a.txt", "a.pdf", "a.png", "a.jpg", "a.svg", "a.webp", "a.gif", "a.ico"],
+            "no spec and no feature": [".github/workflows/a.yml", ".gitignore", ".editorconfig", "scripts/ai-checks/rules.toml", "src/test/kotlin/ATest.kt", "shared/src/commonTest/kotlin/ATest.kt", "docs/a.md", "README.md", "specs/a.md", "a.csv", "a.txt", "a.pdf", "a.png", "a.jpg", "a.svg", "a.webp", "a.gif", "a.ico"],
         }.items():
             for name in names:
                 with self.subTest(name=name):
