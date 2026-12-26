@@ -126,7 +126,7 @@ class Fixes(unittest.TestCase):
         import reviews
         for words in ("It covers every case, e.g. an empty quote.", "Only one, i.e. the last.", "Made in the U.S. and sold here."):
             self.assertIsNone(reviews.CODE.search(words), words)
-        for code in ("page.py changed", "ai_checks.main returns", "`x`", "files changed"):
+        for code in ("page.py changed", "ai_checks.main returns", "`x`", "files changed", "I read page.py.", "It is in rules.md.", "the step at main.c."):
             self.assertIsNotNone(reviews.CODE.search(code), code)
 
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):

@@ -10,9 +10,9 @@ WHY_COLUMNS = ["Skill", "Verdict", "Why"]
 ENTRY_COLUMNS = ["Entry", "Verdict", "Why"]
 CLOSED = re.compile(r"FIXED(?! \(unverified)|DROPPED \(user OK \d{4}-\d{2}-\d{2}\)")
 LONGEST_SENTENCE = 25   # words, from the customer-docs skill
-# Code or a file name, such as "page.py" or "ai_checks.main". "e.g." and "i.e." are words: a dot inside them is followed by
-# one letter and another dot.
-CODE = re.compile(r"`|\w\.[a-z](?![a-z]?\.)|\bfiles? (was |were |is |are )?changed|\bchanged files?", re.I)
+# Code or a file name, such as "page.py" or "ai_checks.main". "e.g." and "i.e." are words: one letter on each side of the
+# dot, then another dot. "main.c." is a file: two letters before the dot.
+CODE = re.compile(r"`|\w\.[a-z](?!\.)|\w\w\.[a-z]\.|\bfiles? (was |were |is |are )?changed|\bchanged files?", re.I)
 
 
 def issues(reviews):

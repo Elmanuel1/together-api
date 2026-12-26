@@ -79,6 +79,9 @@ class Triggers(unittest.TestCase):
             (KT, '    log.info("the route (main)")'),
             (KT, "    fun <T> get(key: String): T"),
             (KT, "    private fun  get(id: Long) {"),
+            (KT, "    val repo: UserRepo = get()"),
+            (KT, "    fun remove(id: Int) = delete(id)"),
+            (KT, "        delete(id)"),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])
