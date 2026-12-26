@@ -45,13 +45,16 @@ jobs:
         # shell: bash turns on pipefail, so a page that fails fails the step instead of leaving the file list short.
         shell: bash
         run: |
+          # The pull request as it is now: a re-run judges the current description, not the one the event carried.
+          gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" > "$RUNNER_TEMP/pull.json"
+          jq --slurpfile now "$RUNNER_TEMP/pull.json" '.pull_request = $now[0]' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/event.json"
+          jq -r '.body_html // empty' "$RUNNER_TEMP/pull.json" > "$RUNNER_TEMP/body.html"
           gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
           # GitHub lists at most 3000 files; a longer list would be judged on part of the change.
-          expected=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
+          expected=$(jq .changed_files "$RUNNER_TEMP/pull.json")
           listed=$(jq length "$RUNNER_TEMP/files.json")
           [ "$listed" -eq "$expected" ] || { echo "Listed $listed of $expected changed files"; exit 1; }
-          gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" --jq ".body_html // empty" > "$RUNNER_TEMP/body.html"
-          python3 scripts/ai-checks/ai_checks.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
+          python3 scripts/ai-checks/ai_checks.py "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 
       # GitHub's Artifacts tab is a public preview: a failure here does not fail the check.
       - name: Publish the status page to the Artifacts tab

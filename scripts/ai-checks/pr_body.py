@@ -43,7 +43,8 @@ def section(body, name):
 
 def table(text, columns=()):
     """The rows of the first table, or of the first one whose header starts with these columns."""
-    lines = iter(text.splitlines())
+    # A table inside a code block is an example, not an answer.
+    lines = iter(FENCE.sub("", text).splitlines())
     rows = []
     for line in lines:
         if line.strip().startswith("|") and split(line)[:len(columns)] == list(columns):
@@ -54,7 +55,7 @@ def table(text, columns=()):
 
 def tables(text):
     """Each table with a header, as a list of its rows by column name."""
-    for _, lines in itertools.groupby(text.splitlines(), lambda line: line.strip().startswith("|")):
+    for _, lines in itertools.groupby(FENCE.sub("", text).splitlines(), lambda line: line.strip().startswith("|")):
         header, *rows = [split(line) for line in lines]
         # Below the header comes the line of dashes. A line of text outside a table has neither.
         if len(header) > 1:

@@ -100,6 +100,12 @@ class Fixes(unittest.TestCase):
         self.assertNotIn("curl", found.get("QF-2", ""))
         self.assertIn("second proof", found["QF-2"])
 
+    def test_a_table_inside_a_code_block_is_no_answer(self):
+        example = "```\n| Check | Result | Detail |\n|---|---|---|\n| Security | PASS | x |\n```\n"
+        self.assertEqual([], list(pr_body.tables(example)))
+        self.assertEqual([], pr_body.table(example, ["Check"]))
+        self.assertEqual([["Security", "PASS", "y"]], pr_body.table(example + "| Check | Result | Detail |\n|---|---|---|\n| Security | PASS | y |", ["Check"]))
+
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 
