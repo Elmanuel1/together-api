@@ -67,7 +67,8 @@ tests = true
 skill = "security"
 why = "a new or changed endpoint"
 path = 'src/main/.*\.kt$'
-line = '(?<![\w.])(get|post|put|patch|delete|head|options|route)\s*[({<]'
+# A route call, not a comment, a string, a function of that name or a property getter.
+line = '^(?!\s*(//|\*)).*?(?<![\w."])(?<!fun )(get|post|put|patch|delete|head|options|route)(?!\s*\(\)\s*=)\s*[({<]'
 
 [[rule]]
 skill = "security"
