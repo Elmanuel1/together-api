@@ -17,8 +17,9 @@ ONE_ID = re.compile(rf"{MARKS}([A-Z][A-Z\d]*(?:-(?:20\d\d|\d*[A-Z][A-Z\d]*))*-\d
 FENCE = re.compile(r"^((`|~)\2{2,})[ \t]*(\w*)[^\n]*\n(.*?)^\1\2*[ \t]*$", re.M | re.S)
 PASSED = re.compile(r"\W*(?:\d+ (?:tests? |cases? )?)?(PASS|PASSED|APPROVE)\b", re.I)
 # Any case, where it opens the result. After a pass only a count or a capital: "PASS, fails without the fix" is a pass.
-# "0 FAILED" is a count of none, not a failure.
-FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URE)?\b)|.*(?:(?<!\b0 )\bFAIL(?:ED|S|URE)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?failed\b))", re.S)
+FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URE)?\b)|.*(?:\bFAIL(?:ED|S|URE)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?failed\b))", re.S)
+# "12 PASSED, 0 FAILED": a zero standing alone as a count of failures, at the start or after a comma, semicolon, slash or bracket.
+NO_FAILURES = re.compile(r"(?i)(^|[,;/(]\s*)0 (?:tests? |cases? )?failed\b")
 NOT_RUN = re.compile(r"\W*(NOT (IN SCOPE|IN THIS PR|TESTED|EXERCISED|RUN|APPLICABLE)|N/A|SKIPPED|OUT OF SCOPE)\b", re.I)
 # Only these excuse a requirement or a journey from passing.
 OUT_OF_SCOPE = re.compile(r"\W*(NOT (IN SCOPE|IN THIS PR|APPLICABLE)|OUT OF SCOPE|N/A)\b", re.I)
@@ -75,7 +76,7 @@ class Case:
 def outcome(said, idle=NOT_RUN):
     if idle.match(said):
         return "idle"
-    if FAILED.match(said):
+    if FAILED.match(NO_FAILURES.sub(r"\1", said)):
         return "failed"
     return "passed" if PASSED.match(said) else "unclear"
 
