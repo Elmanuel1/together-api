@@ -31,6 +31,7 @@ EXAMPLES = [
     ("a new or changed endpoint", KT, '    route(path = "/x") {'),
     ("a new or changed endpoint", KT, '    get(Regex("/user/(?<id>\\d+)")) {'),
     ("a new or changed endpoint", KT, '    get(Regex(foo("a"))) {'),
+    ("a new or changed endpoint", KT, '    get(Regex(foo("(a)"))) {'),
     ("an upload", KT, "  call.receiveMultipart()"),
     ("a new outside call", KT, "  val client = HttpClient(CIO)"),
     ("watching a new outside call", KT, "  val client = HttpClient(CIO)"),

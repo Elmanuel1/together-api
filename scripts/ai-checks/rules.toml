@@ -71,7 +71,7 @@ path = 'src/main/.*\.kt$'
 # by a block, outside comments and strings, and not a function declared with a route's name. A plain call such as get()
 # or delete(id) is not a route; one with a trailing block, such as delete(id) { log(it) }, reads as one, which only asks
 # for a security look.
-line = '^(?!\s*(?://|/?\*))(?!.*\bfun\s+(?:<[^>]*>\s*)?(?:get|post|put|patch|delete|head|options|route)\b)(?:[^"/]|"(?:[^"\\]|\\.)*"|/(?!/|\*))*?(?<![\w.])(?:get|post|put|patch|delete|head|options|route)\s*(?:\(\s*"|\{|<|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\([^()]*\))*\))*\)\s*\{)'
+line = '^(?!\s*(?://|/?\*))(?!.*\bfun\s+(?:<[^>]*>\s*)?(?:get|post|put|patch|delete|head|options|route)\b)(?:[^"/]|"(?:[^"\\]|\\.)*"|/(?!/|\*))*?(?<![\w.])(?:get|post|put|patch|delete|head|options|route)\s*(?:\(\s*"|\{|<|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\((?:[^"()]|"(?:[^"\\]|\\.)*")*\))*\))*\)\s*\{)'
 
 [[rule]]
 skill = "security"
