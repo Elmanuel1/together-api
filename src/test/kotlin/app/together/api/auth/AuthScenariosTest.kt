@@ -21,13 +21,14 @@ class AuthScenariosTest : FunSpec({
         "profile-save" to ("PUT" to "/v1/me"),
         "account-delete" to ("DELETE" to "/v1/me"),
         "invite-create" to ("POST" to "/v1/invites"),
-        "invite-preview" to ("GET" to "/v1/invites/ABC123"),
-        "invite-accept" to ("PATCH" to "/v1/invites/ABC123"),
+        "invite-preview" to ("POST" to "/v1/invite-previews"),
+        "invite-accept" to ("POST" to "/v1/couples"),
         "event-post" to ("POST" to "/v1/couples/c1/events"),
         "event-read" to ("GET" to "/v1/couples/c1/events"),
+        "event-delete" to ("DELETE" to "/v1/couples/c1/events/e1"),
         "couple-unlink" to ("PATCH" to "/v1/couples/c1"),
-        "push-tokens" to ("PUT" to "/v1/me/push-tokens"),
-        "push-token-delete" to ("DELETE" to "/v1/me/push-tokens/abc123"),
+        "push-tokens" to ("PUT" to "/v1/me/push-tokens/00000000-0000-4000-8000-000000000001"),
+        "push-token-delete" to ("DELETE" to "/v1/me/push-tokens/00000000-0000-4000-8000-000000000001"),
     )
 
     fun tokenFor(kind: String): String {
