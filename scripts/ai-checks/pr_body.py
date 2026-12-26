@@ -17,7 +17,10 @@ ONE_ID = re.compile(rf"{MARKS}([A-Z][A-Z\d]*(?:-(?:20\d\d|\d*[A-Z][A-Z\d]*))*-\d
 FENCE = re.compile(r"^((`|~)\2{2,})[ \t]*(\w*)[^\n]*\n(.*?)^\1\2*[ \t]*$", re.M | re.S)
 PASSED = re.compile(r"\W*(?:\d+ (?:tests? |cases? )?)?(PASS|PASSED|APPROVE)\b", re.I)
 # Any case, where it opens the result. After a pass only a count or a capital: "PASS, fails without the fix" is a pass.
-FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URE)?\b)|.*(?:\bFAIL(?:ED|S|URE)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?failed\b))", re.S)
+FAILED = re.compile(r"(?i:\W*FAIL(?:ED|S|URES?|ING)?\b)|.*(?:\bFAIL(?:ED|S|URES?|ING)?\b|REQUEST_CHANGES|(?i:\b[1-9]\d* (?:\w+ )?fail(?:ed|s|ures?|ing)\b))", re.S)
+# "12 PASSED, 0 FAILED" or "FAILED: 0": a count of no failures. The zero stands alone: at the start, after a pass count,
+# or after a comma, colon, semicolon, slash or bracket.
+NO_FAILURES = re.compile(r"(?i)(^|[,:;/(\[]\s*|\bpass(?:ed)?\s+)0 (?:tests? |cases? )?fail(?:ed|s|ures?|ing)\b|\bfail(?:ed|s|ures?|ing)\s*[:=]\s*0\b(?![.\d])")
 NOT_RUN = re.compile(r"\W*(NOT (IN SCOPE|IN THIS PR|TESTED|EXERCISED|RUN|APPLICABLE)|N/A|SKIPPED|OUT OF SCOPE)\b", re.I)
 # Only these excuse a requirement or a journey from passing.
 OUT_OF_SCOPE = re.compile(r"\W*(NOT (IN SCOPE|IN THIS PR|APPLICABLE)|OUT OF SCOPE|N/A)\b", re.I)
@@ -37,13 +40,15 @@ def section(body, name):
     # The heading may carry the verdict itself: "## Staging verification: FAIL".
     # A "## " line inside a code block, such as a shell comment, does not end the section.
     hidden = FENCE.sub(lambda block: re.sub(r"(?m)^#", " ", block[0]), body)
-    found = re.search(rf"^## {re.escape(name)}\b.*?(?=^## |\Z)", hidden, re.M | re.S)
+    # Only this heading, alone or with its verdict: "## Requirements met" is not "## Requirements".
+    found = re.search(rf"^## {re.escape(name)}(?=[ \t]*(?::|$)).*?(?=^## |\Z)", hidden, re.M | re.S)
     return body[found.start() + len(f"## {name}"):found.end()] if found else ""
 
 
 def table(text, columns=()):
     """The rows of the first table, or of the first one whose header starts with these columns."""
-    lines = iter(text.splitlines())
+    # A table inside a code block is an example, not an answer.
+    lines = iter(FENCE.sub("", text).splitlines())
     rows = []
     for line in lines:
         if line.strip().startswith("|") and split(line)[:len(columns)] == list(columns):
@@ -54,7 +59,7 @@ def table(text, columns=()):
 
 def tables(text):
     """Each table with a header, as a list of its rows by column name."""
-    for _, lines in itertools.groupby(text.splitlines(), lambda line: line.strip().startswith("|")):
+    for _, lines in itertools.groupby(FENCE.sub("", text).splitlines(), lambda line: line.strip().startswith("|")):
         header, *rows = [split(line) for line in lines]
         # Below the header comes the line of dashes. A line of text outside a table has neither.
         if len(header) > 1:
@@ -73,7 +78,7 @@ class Case:
 def outcome(said, idle=NOT_RUN):
     if idle.match(said):
         return "idle"
-    if FAILED.match(said):
+    if FAILED.match(NO_FAILURES.sub(r"\1", said)):
         return "failed"
     return "passed" if PASSED.match(said) else "unclear"
 

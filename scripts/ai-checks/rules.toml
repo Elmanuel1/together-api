@@ -67,8 +67,11 @@ tests = true
 skill = "security"
 why = "a new or changed endpoint"
 path = 'src/main/.*\.kt$'
-# A route call, outside comments and strings, that is not a function declared with a route's name or a property getter.
-line = '^(?!\s*(?://|/?\*))(?!.*\bfun\s+(?:<[^>]*>\s*)?(?:get|post|put|patch|delete|head|options|route)\b)(?:[^"/]|"(?:[^"\\]|\\.)*"|/(?!/|\*))*?(?<![\w.])(?:get|post|put|patch|delete|head|options|route)(?!\s*\(\)\s*=)\s*[({<]'
+# A route: a route verb with a path in quotes, a block, a type, or its own arguments (up to three brackets deep) followed
+# by a block, outside comments and strings, and not a function declared with a route's name. A plain call such as get()
+# or delete(id) is not a route; one with a trailing block, such as delete(id) { log(it) }, reads as one, which only asks
+# for a security look.
+line = '^(?!\s*(?://|/?\*))(?!.*\bfun\s+(?:<[^>]*>\s*)?(?:get|post|put|patch|delete|head|options|route)\b)(?:[^"/]|"(?:[^"\\]|\\.)*"|/(?!/|\*))*?(?<![\w.])(?:get|post|put|patch|delete|head|options|route)\s*(?:\(\s*"|\{|<|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\((?:[^"()]|"(?:[^"\\]|\\.)*"|\((?:[^"()]|"(?:[^"\\]|\\.)*")*\))*\))*\)\s*\{)'
 
 [[rule]]
 skill = "security"
