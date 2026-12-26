@@ -21,6 +21,8 @@ EXAMPLES = [
     ("a new or changed endpoint", KT, '    post("/v1/invites") {'),
     ("a new API path", "specs/openapi.yaml", "  /v1/invites:"),
     ("who may call it", KT, '  authenticate("jwt") {', {"sign": "-"}),
+    ("who may call it", KT, "        authenticate {", {"sign": "-"}),
+    ("a new or changed endpoint", KT, "            get { call.respond(me) }"),
     ("an upload", KT, "  call.receiveMultipart()"),
     ("a new outside call", KT, "  val client = HttpClient(CIO)"),
     ("watching a new outside call", KT, "  val client = HttpClient(CIO)"),
@@ -62,6 +64,8 @@ class Triggers(unittest.TestCase):
         for name, line in [
             (".github/workflows/a.yml", "uses: ./.github/actions/a"),
             (KT, '    val target = "post"'),
+            (KT, "    dsl.delete(EVENTS).where(EVENTS.ID.eq(id)).execute()"),
+            (KT, "    val sequence = record.get(EVENTS.SEQ)"),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])
