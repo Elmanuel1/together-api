@@ -1,0 +1,753 @@
+openapi: 3.0.3
+info:
+  title: Together API
+  version: 0.1.0
+  description: |
+    The HTTP API of Together, a couples app. Two partners keep one shared record; every entry is
+    encrypted on the phones, so the API stores and relays ciphertext only.
+
+    **Quickstart.** Send a bearer token from the identity provider with every `/v1` request.
+
+    1. Each person saves a profile with `PUT /v1/me`: a display name and their public key. Every
+       other `/v1` call except `DELETE /v1/me` answers `403` `api.profile.required` until then.
+    2. One person creates an invite with `POST /v1/invites` and shares the code.
+    3. The partner previews it with `GET /v1/invites/{code}`, which gives the inviter's name and
+       public key. Their phone makes a random couple key, seals it to both public keys, and sends
+       `PATCH /v1/invites/{code}` with the two public keys and the two sealed keys.
+    4. Both phones read `GET /v1/me` for the couple's id and their own wrapped key. Acceptance
+       answers `204` with no body, and the inviter is not told, so the inviter's phone reads
+       `GET /v1/me` until the couple appears.
+    5. Each phone posts encrypted events with `POST /v1/couples/{coupleId}/events` and reads new
+       ones with `GET /v1/couples/{coupleId}/events?cursor=…`, passing the last `cursor` it got.
+
+    **Terms.**
+    - A *couple* is two people linked by an accepted invite. A linked couple can take new events;
+      an unlinked one is a read-only copy both former members keep.
+    - A *member id* names a person's place in one couple. It stays on their events after they
+      delete their account.
+    - An *event* is one encrypted entry. Phones make its id, so a retried post is safe.
+    - A *wrapped key* is the couple's symmetric key, sealed to one member's public key.
+    - To *seal* a key is to encrypt it with a libsodium sealed box (`crypto_box_seal`) to an X25519
+      public key, so only the holder of the matching private key can open it.
+
+    **Binary values** (public keys, wrapped keys, ciphertext) are base64 per RFC 4648 §4: the
+    standard alphabet, `=` padding required, padding bits zero, no whitespace. Each limit applies to
+    the decoded bytes.
+
+    **Errors** are `application/problem+json` (RFC 9457) with a `code` member, except the `401`,
+    which is the token library's own answer: `WWW-Authenticate: Bearer` and no body. A `/v1` path the
+    API doesn't have gets `404` `api.request.notFound`, and a method a path doesn't take gets `405`
+    `api.request.method`, both after the token check. Request
+    headers over 32 KB or a request line over 4 KB get the web server's own `400` with no body.
+
+    **Order.** When a request fails more than one check, the answer is for the first of: `401`,
+    `404` unknown path, `405`, `415`, `413`, `400` (`api.request.invalid` before field codes),
+    `503` `api.unavailable`, `403`, a retry of your own acceptance (`204`), `429` invite attempts,
+    `404` (a couple id that is not a UUID is answered here), `410`, an event replay (`200`),
+    `429` event rate, `422`, `409`. A token whose key id is unknown while the provider's key set
+    can't be fetched gets `503` `api.auth.unavailable` in place of its `401`.
+security:
+  - bearer: []
+paths:
+  /livez:
+    get:
+      operationId: live
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: The process is up. It does not check the database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      operationId: ready
+      summary: Readiness probe
+      security: []
+      responses:
+        '200':
+          description: The database answers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: The database does not answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /v1/me:
+    get:
+      operationId: getProfile
+      summary: Read your profile and couples
+      responses:
+        '200':
+          description: Your profile, with every couple you belong to, linked or unlinked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: saveProfile
+      summary: Save your profile
+      description: |
+        Creates or replaces your profile. Parallel first saves all answer `204` and leave one
+        profile. The display name is trimmed of Unicode whitespace at both ends; its length counts
+        code points after trimming, so the limit is checked by the API, not by `maxLength`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileSave'
+      responses:
+        '204':
+          description: Saved.
+        '400':
+          description: |
+            `api.request.invalid` (not JSON, a repeated or unknown field, `null`, a wrong JSON type,
+            `isAdult` missing), then `api.profile.publicKey` (missing, not base64, not 32 bytes),
+            then `api.profile.displayName` (missing, blank, over 50 code points after trimming,
+            U+0000 or an unpaired surrogate).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: '`api.profile.keyLocked`: you belong to a couple, so your public key can''t change.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
+        '422':
+          description: '`api.profile.notAdult`: `isAdult` is false. A saved profile stays as it was.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteAccount
+      summary: Delete your account
+      description: |
+        Deletes your profile, public key, push tokens and invites, and takes your identity and
+        wrapped key off each membership. A linked couple is unlinked and your partner gets a push.
+        A couple with no member left is deleted with its events. Without a profile this answers
+        `204` and changes nothing.
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/me/push-tokens:
+    put:
+      operationId: registerPushToken
+      summary: Register a push token
+      description: |
+        Stores the token for you, moving it from anyone who held it. You keep your 10 most
+        recently registered tokens (a per-environment setting); older ones are dropped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenRegistration'
+      responses:
+        '204':
+          description: Registered.
+        '400':
+          description: '`api.request.invalid`, then `api.pushToken.invalid` (token or platform missing or malformed).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/me/push-tokens/{token}:
+    delete:
+      operationId: deletePushToken
+      summary: Delete one of your push tokens
+      description: The app calls this on sign-out. A token you don't hold, well-formed or not, also gets `204` and changes nothing.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Deleted, or not yours.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/invites:
+    post:
+      operationId: createInvite
+      summary: Create an invite
+      description: Ends your other open invites. The code is shown once; the API stores only its HMAC.
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location:
+              description: '`/v1/invites/{code}`'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCreated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '409':
+          description: '`api.invite.alreadyLinked`: you are in a linked couple.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/invites/{code}:
+    parameters:
+      - $ref: '#/components/parameters/InviteCode'
+    get:
+      operationId: previewInvite
+      summary: Preview an open invite
+      description: Shows who invited you. Anyone with a profile may preview, linked or not, their own invite or not.
+      responses:
+        '200':
+          description: The inviter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitePreview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          $ref: '#/components/responses/InviteNotFound'
+        '410':
+          $ref: '#/components/responses/InviteGone'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      operationId: acceptInvite
+      summary: Accept an invite
+      description: |
+        Links you and the inviter as a new couple and stores the couple key wrapped to each of you.
+        The two public keys must be the ones saved now. Retrying an acceptance whose `204` was lost
+        answers `204` again while that couple is still linked, even past the attempt limit or the
+        expiry, and changes nothing; read your wrapped key from `GET /v1/me`. After an unlink the
+        retry gets `410` `api.invite.gone`. Both hold for 7 days after the acceptance; after that
+        the API forgets the code, and it gets `404` `api.invite.notFound` like an unknown one.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/InviteAcceptance'
+      responses:
+        '204':
+          description: Linked.
+        '400':
+          description: |
+            `api.request.invalid` (including a `status` other than `accepted`), then
+            `api.invite.wrappedKeys` (a wrapped key missing, not base64 or outside 32 to 256 bytes,
+            or a public key missing, not base64 or not 32 bytes).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          $ref: '#/components/responses/InviteNotFound'
+        '409':
+          description: |
+            `api.invite.ownInvite`, then `api.invite.alreadyLinked` (you are linked), then
+            `api.invite.keyChanged` (a public key is not the one saved now).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '410':
+          $ref: '#/components/responses/InviteGone'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/couples/{coupleId}:
+    parameters:
+      - $ref: '#/components/parameters/CoupleId'
+    patch:
+      operationId: unlinkCouple
+      summary: Unlink a couple
+      description: Either member may unlink alone. Both keep read access; the partner gets a push.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/CoupleUnlink'
+      responses:
+        '204':
+          description: Unlinked.
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          $ref: '#/components/responses/CoupleNotFound'
+        '409':
+          $ref: '#/components/responses/CoupleReadOnly'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/couples/{coupleId}/events:
+    parameters:
+      - $ref: '#/components/parameters/CoupleId'
+    get:
+      operationId: listEvents
+      summary: Read events after a cursor
+      description: Current and former members may read. Events come in sequence order, at most 100 a page.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The last sequence number you hold; 0 or absent reads from the start. Digits only, leading zeros allowed.
+          schema:
+            type: string
+            pattern: '^[0-9]+$'
+      responses:
+        '200':
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          description: '`api.cursor.invalid`: not digits only, empty, or over 9223372036854775807.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          $ref: '#/components/responses/CoupleNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: postEvent
+      summary: Post an event
+      description: |
+        Stores the ciphertext with the next sequence number and pushes the partner. Posting an
+        event id the couple already has, with the same ciphertext, returns the stored event with
+        `200`, from either current or former member, even after an unlink.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventPost'
+      responses:
+        '200':
+          description: A replay; the stored event, unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '201':
+          description: Stored. No `Location`, since events are read by cursor only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: |
+            `api.request.invalid`, then `api.event.id` (missing, or not a canonical 8-4-4-4-12 UUID),
+            then `api.event.size` (empty, or over 65,536 bytes), then `api.event.encoding` (not base64).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          $ref: '#/components/responses/CoupleNotFound'
+        '409':
+          $ref: '#/components/responses/CoupleReadOnly'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/MediaType'
+        '422':
+          description: '`api.event.idConflict`: the couple has this event id with different ciphertext.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: '`api.event.rateLimited`: you stored 60 events (a per-environment setting) in the last 60 seconds.'
+          headers:
+            Retry-After:
+              description: Seconds, rounded up, until the oldest of them leaves the window; at least 1.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A JWT from the identity provider: issuer and audience checked, `exp` required, 60 seconds of
+        clock leeway, a non-blank `sub` that identifies you.
+  parameters:
+    CoupleId:
+      name: coupleId
+      in: path
+      required: true
+      description: Not a UUID, or a couple you never belonged to, answers `404` `api.couple.notFound`.
+      schema:
+        type: string
+    InviteCode:
+      name: code
+      in: path
+      required: true
+      description: Six Crockford base32 characters, read without regard to case, spaces or hyphens; `I` and `L` read as `1`, `O` as `0`.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: The token library's own answer, with no body.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+    Invalid:
+      description: '`api.request.invalid`: not JSON, a repeated or unknown field, `null`, a wrong JSON type, or a value the endpoint does not allow.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProfileRequired:
+      description: '`api.profile.required`: save a profile first.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooLarge:
+      description: '`api.request.tooLarge`: the body is over 131,072 bytes.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    MediaType:
+      description: '`api.request.mediaType`: no `Content-Type`, or not the one the endpoint takes (`application/merge-patch+json` for a `PATCH`, `application/json` otherwise).'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: '`api.unavailable` (the database does not answer) or `api.auth.unavailable` (the provider''s key set can''t be fetched). Retry later.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InviteNotFound:
+      description: '`api.invite.notFound`: no such code, a malformed code, or the inviter deleted their account. Counts toward the attempt limit.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InviteGone:
+      description: '`api.invite.gone`: expired (48 hours), used or ended. Counts toward the attempt limit.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyAttempts:
+      description: '`api.invite.tooManyAttempts`: 5 `404` or `410` answers to previews or acceptances in the last 60 minutes.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    CoupleNotFound:
+      description: '`api.couple.notFound`: not a UUID, or not a couple you belong or belonged to.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    CoupleReadOnly:
+      description: '`api.couple.readOnly`: the couple is unlinked.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+    PublicKey:
+      description: An X25519 public key, 32 bytes in base64.
+      type: string
+      pattern: '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'
+    WrappedKey:
+      description: The couple key sealed to one member's public key, 32 to 256 bytes in base64.
+      type: string
+      pattern: '^(?:(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|(?:[A-Za-z0-9+/]{4}){11,84}(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?|(?:[A-Za-z0-9+/]{4}){85}(?:[A-Za-z0-9+/][AQgw]==)?)$'
+    ProfileSave:
+      type: object
+      additionalProperties: false
+      required: [isAdult, displayName, publicKey]
+      properties:
+        isAdult:
+          type: boolean
+          description: Must be true.
+        displayName:
+          type: string
+          description: 1 to 50 code points after trimming; shown to a person you invite.
+        publicKey:
+          $ref: '#/components/schemas/PublicKey'
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [displayName, publicKey, couples]
+      properties:
+        displayName:
+          type: string
+        publicKey:
+          $ref: '#/components/schemas/PublicKey'
+        couples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Couple'
+    Couple:
+      type: object
+      additionalProperties: false
+      required: [id, status, memberId, wrappedKey, partner]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/CoupleStatus'
+        memberId:
+          type: string
+          format: uuid
+          description: Your member id in this couple.
+        wrappedKey:
+          $ref: '#/components/schemas/WrappedKey'
+        partner:
+          $ref: '#/components/schemas/Partner'
+    CoupleStatus:
+      type: string
+      enum: [linked, unlinked]
+    Partner:
+      type: object
+      additionalProperties: false
+      required: [memberId, displayName, publicKey]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+          description: Null when the partner deleted their account.
+        publicKey:
+          type: string
+          nullable: true
+          description: The partner's public key in base64; null when they deleted their account.
+    PushTokenRegistration:
+      type: object
+      additionalProperties: false
+      required: [token, platform]
+      properties:
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9:_-]{1,1024}$'
+        platform:
+          $ref: '#/components/schemas/Platform'
+    Platform:
+      type: string
+      enum: [ios, android]
+    InviteCreated:
+      type: object
+      additionalProperties: false
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{6}$'
+        expiresAt:
+          type: string
+          format: date-time
+          description: 48 hours after creation.
+    InvitePreview:
+      type: object
+      additionalProperties: false
+      required: [displayName, publicKey]
+      properties:
+        displayName:
+          type: string
+        publicKey:
+          $ref: '#/components/schemas/PublicKey'
+    InviteAcceptance:
+      type: object
+      additionalProperties: false
+      required: [status, inviterPublicKey, inviterWrappedKey, acceptorPublicKey, acceptorWrappedKey]
+      properties:
+        status:
+          $ref: '#/components/schemas/InviteStatus'
+        inviterPublicKey:
+          $ref: '#/components/schemas/PublicKey'
+        inviterWrappedKey:
+          $ref: '#/components/schemas/WrappedKey'
+        acceptorPublicKey:
+          $ref: '#/components/schemas/PublicKey'
+        acceptorWrappedKey:
+          $ref: '#/components/schemas/WrappedKey'
+    InviteStatus:
+      type: string
+      enum: [accepted]
+    CoupleUnlink:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/UnlinkStatus'
+    UnlinkStatus:
+      type: string
+      enum: [unlinked]
+    EventPost:
+      type: object
+      additionalProperties: false
+      required: [eventId, ciphertext]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        ciphertext:
+          type: string
+          description: 1 to 65,536 bytes in base64.
+          minLength: 4
+          maxLength: 87384
+    Event:
+      type: object
+      additionalProperties: false
+      required: [eventId, sequence, authorMemberId, createdAt, ciphertext]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        authorMemberId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+          description: When the API stored it, RFC 3339 in UTC.
+        ciphertext:
+          type: string
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [events, hasMore, cursor]
+      properties:
+        events:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Event'
+        hasMore:
+          type: boolean
+        cursor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The last returned sequence number, or the given cursor when none are returned.
+    Problem:
+      type: object
+      required: [code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          description: The error code, such as `api.invite.gone`, that the app acts on.

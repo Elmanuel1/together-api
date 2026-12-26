@@ -5,6 +5,11 @@ ktor = "3.6.3"
 logback = "1.6.10"
 ecs-logging = "1.8.0"
 kotest = "6.3.0"
+# Verified for the request parser (C81, ledger rows 16r and 16s).
+kotlinx-serialization = "1.11.0"
+openapi-generator = "7.28.0"
+# The Jackson line Ktor already brings in; used only by tests, to read the OpenAPI spec.
+jackson = "2.22.4"
 # Pinned because the key-fetch decisions (C42, C51) were verified against these versions.
 jwks-rsa = "0.24.2"
 java-jwt = "4.6.2"
@@ -20,6 +25,12 @@ java-jwt = { module = "com.auth0:java-jwt", version.ref = "java-jwt" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 ecs-logback-encoder = { module = "co.elastic.logging:logback-ecs-encoder", version.ref = "ecs-logging" }
 kotest-runner = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+jackson-dataformat-yaml = { module = "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml", version.ref = "jackson" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

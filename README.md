@@ -24,6 +24,17 @@ Sign-in is handled by an external identity provider that issues JWTs. The API ac
 
 Health probes: `/livez` and `/readyz`.
 
+## API contract and shared models
+
+`specs/openapi.yaml` is the API contract: every endpoint, request and response body, and error code. The `shared` module turns it into Kotlin request and response models that the server and both phone apps use, so the three can't drift apart.
+
+```bash
+./gradlew :shared:openApiGenerate   # writes the models to shared/build/generated/openapi
+./gradlew :shared:jvmTest           # checks each model reads and writes the JSON the spec shows
+```
+
+The models are generated on every build and never committed. `shared` is a Kotlin Multiplatform module with JVM and iOS targets. Linux compiles the iOS code but can't link it or run its tests, so CI does that in a separate macOS job. `SpecTest` checks that the spec names exactly the endpoints and exactly the error codes the requirements define.
+
 ## Design
 
 The design lives in `.specs/couples-v1/`:

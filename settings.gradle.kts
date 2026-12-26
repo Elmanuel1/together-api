@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "together-api"
+
+include(":shared")
