@@ -6,7 +6,7 @@ from pathlib import Path
 from string import Template
 
 from evidence import blocks, proof_of, show
-from pr_body import REPORTS, TITLES, cases, section, table
+from pr_body import REPORTS, TITLES, cases, section, table, was_reviewed
 from reviews import CLOSED, ENTRY_COLUMNS, ROUND_COLUMNS, issues, reviewer_row
 
 GROUPS = {"Needs attention": ("MISSING", "ASK"), "Skills used": ("OK",), "Not used, with a reason": ("REVIEW",)}
@@ -155,7 +155,7 @@ def render(title, design, needed, findings, checks, body, files):
     cards = {name: sorted((case_card(name, case, entries, claims, proof, files) for case in found), key=lambda item: list(STATES).index(item[0]))
              for name, found in reports.items()}
     failed = [f"{count} failed under {name}" for name, found in cards.items() if (count := sum(state == "failed" for state, _ in found))]
-    reviewed = any(finding.skill == "review" and finding.verdict != "REVIEW" for finding in findings)
+    reviewed = was_reviewed(body, findings)
     tabs = [skills_tab(findings, needed), check_tab(checks), *(case_tab(name, found, section(body, name)) for name, found in cards.items()),
             review_tab(table(reviews, ROUND_COLUMNS), issues(reviews), reviewed)]
     # The page opens on the first report that needs someone.

@@ -69,6 +69,16 @@ class Triggers(unittest.TestCase):
             (KT, '    val target = "post"'),
             (KT, "    dsl.delete(EVENTS).where(EVENTS.ID.eq(id)).execute()"),
             (KT, "    val sequence = record.get(EVENTS.SEQ)"),
+            (KT, "    fun delete(id: Long) {"),
+            (KT, "    override fun get(key: String) = 1"),
+            (KT, "    val n: Int get() = 1"),
+            (KT, "    // post (the invite) later"),
+            (KT, '    log.info("route (main)")'),
+            (KT, "    /* get (x) */"),
+            (KT, "    val x = 1 // get (x)"),
+            (KT, '    log.info("the route (main)")'),
+            (KT, "    fun <T> get(key: String): T"),
+            (KT, "    private fun  get(id: Long) {"),
         ]:
             with self.subTest(name=name, line=line):
                 self.assertEqual([plain], [rule.why for rule in triggered(name, line) if rule.skill == "security"])

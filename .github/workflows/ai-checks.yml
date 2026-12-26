@@ -6,7 +6,9 @@ name: ai-checks
 # commit. It runs no AI: it reads the reviewer's verdicts.
 # A draft only gets warnings.
 # Every pull request is checked, so each one in a stack gets its own status page.
-# A pull request a bot opens, such as Dependabot's, is skipped: nobody writes its description.
+# The check runs from the pull request itself, so a pull request can change the check, its rules or this file and pass.
+# Only a repository ruleset that requires this workflow from main closes that; until then the check trusts the pull request.
+# A pull request Dependabot opens is skipped: nobody writes its description. Every other bot, an AI agent's included, is checked.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -23,7 +25,7 @@ permissions:
 jobs:
   skills:
     name: ai-checks
-    if: github.event.pull_request.user.type != 'Bot'
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -40,8 +42,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+        # shell: bash turns on pipefail, so a page that fails fails the step instead of leaving the file list short.
+        shell: bash
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
+          # GitHub lists at most 3000 files; a longer list would be judged on part of the change.
+          expected=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
+          listed=$(jq length "$RUNNER_TEMP/files.json")
+          [ "$listed" -eq "$expected" ] || { echo "Listed $listed of $expected changed files"; exit 1; }
           gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" --jq ".body_html // empty" > "$RUNNER_TEMP/body.html"
           python3 scripts/ai-checks/ai_checks.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 

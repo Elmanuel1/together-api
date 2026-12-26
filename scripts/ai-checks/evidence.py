@@ -128,8 +128,9 @@ def show(text, files):
     """One block as HTML: words, captioned screenshots, videos and colored code."""
     parts = FENCE.split(text)
     shown = ""
-    for place in range(0, len(parts), 3):
+    # The split gives the words, then each of FENCE's four groups; the code is the last of them.
+    for place in range(0, len(parts), 5):
         shown += "".join(f"<div>{text_and_files(words, files)}</div>" for words in re.split(r"\n\s*\n", parts[place]) if words.strip())
-        if place + 2 < len(parts):
-            shown += f"<pre><code>{highlight(parts[place + 2])}</code></pre>"
+        if place + 4 < len(parts):
+            shown += f"<pre><code>{highlight(parts[place + 4])}</code></pre>"
     return shown
