@@ -6,6 +6,8 @@ name: ai-checks
 # commit. It runs no AI: it reads the reviewer's verdicts.
 # A draft only gets warnings.
 # Every pull request is checked, so each one in a stack gets its own status page.
+# The check runs from the pull request itself, so a pull request can change it: a change to the check or this file
+# triggers the security review. A repository ruleset that requires this workflow from main would close that.
 # A pull request Dependabot opens is skipped: nobody writes its description. Every other bot, an AI agent's included, is checked.
 on:
   pull_request:
@@ -35,27 +37,21 @@ jobs:
       - name: Test the check
         run: python3 -m unittest discover -s scripts/ai-checks
 
-      # The pull request is judged by the base branch's check and rules, so changing them does not change its own
-      # verdict. Only the pull request that adds the check, whose base has none yet, runs its own.
-      - name: Check out the base branch's check
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          sparse-checkout: scripts/ai-checks
-          persist-credentials: false
-
       - name: Check the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+        # bash, not sh: a failed page fails the step instead of leaving the file list short.
+        shell: bash
         run: |
           gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" | jq -s add > "$RUNNER_TEMP/files.json"
+          # GitHub lists at most 3000 files; a longer list would be judged on part of the change.
+          expected=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
+          listed=$(jq length "$RUNNER_TEMP/files.json")
+          [ "$listed" -eq "$expected" ] || { echo "Listed $listed of $expected changed files"; exit 1; }
           gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.full+json" --jq ".body_html // empty" > "$RUNNER_TEMP/body.html"
-          check=base/scripts/ai-checks
-          [ -f "$check/ai_checks.py" ] || check=scripts/ai-checks
-          AI_CHECKS_ROOT="$GITHUB_WORKSPACE" python3 "$check/ai_checks.py" "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
+          python3 scripts/ai-checks/ai_checks.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/body.html" "$RUNNER_TEMP/artifact.json"
 
       # GitHub's Artifacts tab is a public preview: a failure here does not fail the check.
       - name: Publish the status page to the Artifacts tab

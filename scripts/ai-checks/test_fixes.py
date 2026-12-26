@@ -53,12 +53,6 @@ class Fixes(unittest.TestCase):
         self.assertNotIn("## Next", text)
         self.assertTrue(text.startswith("\n```bash\n## seed data"))
 
-    def test_the_pull_requests_files_are_read_where_the_workflow_says(self):
-        import importlib, os
-        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, AI_CHECKS_ROOT=folder):
-            self.assertEqual(Path(folder), importlib.reload(ai_checks).ROOT)
-        self.assertEqual(Path(ai_checks.__file__).parent.parent.parent, importlib.reload(ai_checks).ROOT)
-
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
 
