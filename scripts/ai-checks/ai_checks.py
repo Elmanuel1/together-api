@@ -108,9 +108,10 @@ def check(config, rules, title, body, files):
     # Skills the change does not call for, but the author used.
     findings += [judge(skill, result, body, config, [rule for rule in rules if rule.skill == skill and rule.section], high_stakes) for skill, result in rows.items()
                  if skill not in needed and result.lower().startswith("used:")]
-    # A change with no reviewer rounds has nobody to explain it.
+    # A change with no reviewer rounds has nobody to explain it, and a skipped review only shows its reason.
     if "review" in needed:
-        findings = [explain(finding, section(body, "Reviews")) for finding in findings]
+        reviewed = was_reviewed(body, findings)
+        findings = [explain(finding, section(body, "Reviews")) if reviewed or finding.skill == "review" else finding for finding in findings]
     return needed, findings
 
 

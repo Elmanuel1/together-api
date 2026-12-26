@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import ai_checks
+import pr_body
 
 KT = "src/main/kotlin/app/together/api/A.kt"
 
@@ -40,6 +41,17 @@ class Fixes(unittest.TestCase):
         self.assertIn("review: skipping this needs the user", out)
         self.assertNotIn("Bugs: no result", out)
         self.assertIn("Bugs: no result", self.run_check(f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Used: |"))
+
+    def test_a_skipped_review_with_the_users_ok_asks_no_reviewer_why(self):
+        body = f"## Skills\n{ai_checks.TEMPLATE}\n| review | w | Not used: a typo (user OK 2026-12-26) |\n| pr-body | w | Used: this |"
+        self.assertNotIn("pr-body: the reviewer has not said why", self.run_check(body))
+
+    def test_a_heading_inside_a_code_block_does_not_end_the_section(self):
+        body = "## Staging verification\n```bash\n## seed data\npsql -c 'select 1'\n```\n| Case | Result |\n|---|---|\n| refund | FAIL |\n\n## Next\nx"
+        text = pr_body.section(body, "Staging verification")
+        self.assertIn("| refund | FAIL |", text)
+        self.assertNotIn("## Next", text)
+        self.assertTrue(text.startswith("\n```bash\n## seed data"))
 
     def test_a_large_file_without_its_patch_counts_only_the_side_that_changed(self):
         config, rules = ai_checks.load_rules()
