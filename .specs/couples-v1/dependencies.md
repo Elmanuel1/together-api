@@ -28,7 +28,7 @@
 | 13a | BIP-39 | 12 words = 128-bit entropy plus a 4-bit checksum | https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki | ✅ VERIFIED |
 | 15a | Messaging-app deletion pattern | The recipient keeps their copy | not read: whatsapp.com and signal.org are blocked here | 🟡 ACCEPTED-RISK; it only frames C2, which stands on D9 |
 
-Accepted risks: 8 rows, mostly pages blocked in this session. Their re-reads are one plan task (R1) before submission; 16u instead reopens on its own trigger.
+Accepted risks: 8 rows. The five [search] rows (9a to 9d, 10b) are re-read before store submission (plan task R1); 12b and 16u reopen on their own triggers; 15a needs no re-read because C2 stands on D9.
 
 ## Rows added with D12 (own API), to be read before PR 1
 
